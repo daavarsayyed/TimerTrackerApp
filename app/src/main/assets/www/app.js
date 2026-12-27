@@ -77,25 +77,25 @@
   function vAaj() {
     const ds = td(), d = E.day(S, ds), [ph, f] = phase();
     if (!d) return `<main><div class="ttl"><h1>Aaj</h1></div><div class="wrap"><div class="card empty"><p>Is jagah aaj sooraj ka hisaab nahi ban sakta. Settings mein sheher badlo.</p><button class="btn p" data-a="settings">Settings</button></div></div></main>`;
-    const n = nextUp(), g = nextGinti(), kal = n.ds !== ds, ds2 = n.ds, d2 = E.day(S, ds2);
+    const n = nextUp(), g = nextGinti(), kal = n.ds !== ds, ds2 = n.ds, d2 = E.day(S, ds2), nw = d2[n.p], nj = E.jamaat(S, ds2, n.p);
     const rows = P.map((p) => {
       const j = E.jamaat(S, ds2, p), pr = kal ? { all: 0 } : E.progress(E.section(S, ds, p)), on = S.alarms[p];
-      return `<div class="prow ${n.p === p ? 'next' : ''}"><button data-a="open" data-p="${p}" style="min-height:60px"><div class="n">${jname(p, ds2)}</div><div class="sm mute num">${ck(d2[p])} se${pr.all ? `, ${pr.done}/${pr.all} mukammal` : ''}</div></button>
-      <button class="j num ${j ? '' : 'set'}" data-a="jamaat" data-p="${p}" aria-label="${E.NAMES[p]} jamaat ka waqt badlo">${j ? ck(j) : 'Jamaat set karo'}</button>
+      return `<div class="prow ${n.p === p ? 'next' : ''}"><button data-a="open" data-p="${p}" style="min-height:60px"><div class="n">${jname(p, ds2)}</div>${pr.all ? `<div class="sm mute num">${pr.done}/${pr.all}</div>` : ''}</button>
+      <span class="w num" aria-label="${E.NAMES[p]} ka waqt">${ck(d2[p])}</span>
+      <button class="j num ${j ? '' : 'set'}" data-a="jamaat" data-p="${p}" aria-label="${E.NAMES[p]} jamaat ka waqt badlo">${j ? ck(j) : 'Set karo'}</button>
       <button class="sw" role="switch" aria-checked="${!!on}" aria-label="${E.NAMES[p]} alarm" data-a="alarm" data-p="${p}"><i></i></button></div>`;
     }).join('');
     const issues = problems();
     return `<main><section class="hero home">${scene(ph, f)}<div class="in">
       <div class="hbar"><button class="pill" data-a="city">${ic('pin')}<b>${esc(S.loc.name)}</b></button><button class="pill" data-a="settings" aria-label="Settings">${ic('gear')}</button></div>
-      <p class="b" style="margin-top:8px">${n.j ? jname(n.p, n.ds) + ' ki jamaat' : E.NAMES[n.p] + ' ka waqt'}</p>
-      <h1 class="htime num">${ck(n.at)}<small>${E.ampm(E.minOf(n.at, tz()))}</small></h1>
-      <p class="left num" id="left">${left(n.at - now())} baaqi</p></div></section>
+      <h1 class="hn">${jname(n.p, ds2)}</h1>
+      <div class="duo num"><div><span>Namaaz ka waqt</span><b>${ck(nw)}</b></div><button data-a="jamaat" data-p="${n.p}" aria-label="Jamaat ka waqt badlo"><span>Jamaat</span>${nj ? `<b>${ck(nj)}</b>` : '<b class="no">Set karo</b>'}</button><p class="left num" id="left">${now() < nw ? 'Waqt shuru hone mein ' + left(nw - now()) : 'Jamaat mein ' + left(nj - now())}</p></div></div></section>
       <div class="wrap two"><div class="stk">
       ${issues.length ? `<button class="warn" style="margin:0;text-align:left" data-a="settings">${esc(issues[0].t)} Theek karne ke liye dabao.</button>` : ''}
       ${g ? `<button class="gcard" data-a="tab" data-v="ginti"><div><div class="b" style="font-size:18px">${E.NAMES[g.p]} se pehle ki ginti</div><div class="gm num">${E.dateOf(g.at, tz()) === ds ? 'Aaj' : 'Kal'} ${ck(g.at)} par khud shuru, 1 se ${S.ginti.count}</div></div><span class="go">${ic('wave')}</span></button>` : ''}
       ${tahCard()}
       <div class="g2"><div class="card end"><div class="sm mute">Sahar ka aakhri waqt</div><div class="t num">${ck(d2.saharEnd)}</div></div><div class="card end"><div class="sm mute">Fajr ka aakhri waqt</div><div class="t num">${ck(d2.sunrise)}</div></div></div>
-      </div><div class="stk"><div class="card">${rows}</div><p class="sm mute num" style="padding:0 6px">${kal ? 'Kal, ' : ''}${dlabel(ds2)}. Asr ${S.madhhab === 'shafai' ? 'Shafai' : 'Hanafi'} hisaab se hai. ${S.madhhab === 'shafai' ? 'Hanafi' : 'Shafai'} waqt ${ck(S.madhhab === 'shafai' ? d2.asrHanafi : d2.asrShafai)}.</p></div></div></main>`;
+      </div><div class="stk times"><div class="card"><div class="phead" aria-hidden="true"><span></span><span>Waqt</span><span>Jamaat</span><span>Alarm</span></div>${rows}</div><p class="sm mute num" style="padding:0 6px">${kal ? 'Kal, ' : ''}${dlabel(ds2)}. Asr ${S.madhhab === 'shafai' ? 'Shafai' : 'Hanafi'} hisaab se hai. ${S.madhhab === 'shafai' ? 'Hanafi' : 'Shafai'} waqt ${ck(S.madhhab === 'shafai' ? d2.asrHanafi : d2.asrShafai)}.</p></div></div></main>`;
   }
   function nextGinti() {
     const c = [];

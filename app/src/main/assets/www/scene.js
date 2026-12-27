@@ -17,7 +17,7 @@ window.Scene = (function () {
   function svg(phase, frac, id) {
     const c = SKY[phase] || SKY.night, dark = phase === 'night' || phase === 'ishaa' || phase === 'fajr';
     const stars = dark || phase === 'maghrib' ? STARS.map((s) => `<circle cx="${s[0].toFixed(0)}" cy="${s[1].toFixed(0)}" r="${s[2].toFixed(1)}" opacity="${(s[3] * (phase === 'maghrib' ? 0.4 : 1)).toFixed(2)}"/>`).join('') : '';
-    const f = Math.max(0, Math.min(1, frac)), x = 436 + 150 * f, y = 262 - Math.sin(Math.PI * f) * 170;
+    const f = Math.max(0, Math.min(1, frac)), x = 436 + 150 * f, y = frac > 1 ? 332 : 262 - Math.sin(Math.PI * f) * 170;
     const orb = phase === 'night' || phase === 'ishaa' || phase === 'fajr'
       ? `<g class="moon" transform="translate(548 96)"><circle r="60" fill="#fff" opacity=".05"/><path d="M8 -26A27 27 0 1 0 24 14A21 21 0 1 1 8 -26Z" fill="#FBEFD2"/></g>`
       : `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="96" fill="url(#g${id})"/><circle r="21" fill="#FFF6DC"/></g>`;
