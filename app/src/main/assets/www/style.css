@@ -47,6 +47,7 @@ nav button[aria-current]{color:var(--ink)}nav button[aria-current] span{backgrou
 .gcard .gm{font-size:14px;color:#D5DCF3}
 .gcard .go{margin-left:auto;width:44px;height:44px;border-radius:50%;background:#F1C983;color:#1B1404;display:grid;place-items:center;flex:none}
 
+.tah{background:linear-gradient(100deg,#0B1230,#1B2A5C 70%,#33457F);padding:10px 10px 10px 18px}.tah .sw i{background:#93A2CC;opacity:1}
 .prow{display:grid;grid-template-columns:minmax(0,1fr) auto 60px;align-items:center;gap:8px;padding:0 14px 0 18px;min-height:74px;border-top:1px solid var(--line);position:relative}
 .prow:first-child{border-top:0}
 .prow.next{background:var(--goldbg)}
@@ -135,7 +136,7 @@ textarea{line-height:1.6;resize:none}
 .jt{color:#fff;border-radius:24px;padding:20px 16px 16px;position:relative;isolation:isolate;overflow:hidden;text-align:center;margin-bottom:16px}
 .jt .htime{font-size:88px;margin:0}.jt .q{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
 .jt .q button{min-height:52px;border-radius:15px;background:rgba(6,11,30,.5);color:#fff;font-size:19px;font-weight:700;text-align:center}
-.jt p{margin-top:12px;font-size:15px;font-weight:600;background:rgba(6,11,30,.5);border-radius:12px;padding:8px}
+.jt .moon{display:none}.jt p{margin-top:12px;font-size:15px;font-weight:600;background:rgba(6,11,30,.5);border-radius:12px;padding:8px}
 .warn{background:var(--goldbg);color:var(--gold);border-radius:16px;padding:12px 16px;font-size:15px;font-weight:600;margin-bottom:14px}
 .set{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:66px;padding:10px 18px;border-top:1px solid var(--line)}
 .set:first-child,.set.first{border-top:0}.set .k{font-weight:700}.set .val{font-weight:700;color:var(--gold);text-align:right;flex:none;max-width:46%}

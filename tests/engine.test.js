@@ -14,9 +14,16 @@ const Sh = Object.assign({}, S, { madhhab: 'shafai' }), h = E.day(Sh, ds);
 assert.equal(h.asr, d.asrShafai); assert.equal(d.asr, d.asrHanafi); assert.equal(h.maghrib, d.maghrib);
 
 // ginti: Maghrib ke shuru waqt se 10 minute pehle
-assert.equal(E.gintiAt(S, ds), d.maghrib - 600000); assert.equal(E.gintiAt(Sh, ds), h.maghrib - 600000);
-const old1 = Object.assign({}, S, { ginti: Object.assign({}, S.ginti) }); delete old1.ginti.p; assert.equal(E.gintiAt(old1, ds), d.maghrib - 600000); // pehle version ka data
-S.ginti.p = 'asr'; assert.equal(E.gintiAt(S, ds), d.asr - 600000);
+assert.equal(E.gintiAt(S, ds, 'fajr'), null); // naye install mein feature band
+S.ginti.show = Sh.ginti.show = true;
+assert.equal(E.gintiAt(S, ds, 'maghrib'), d.maghrib - 600000); assert.equal(E.gintiAt(Sh, ds, 'fajr'), h.fajr - 600000); assert.equal(E.gintiAt(S, ds, 'asr'), null);
+const old1 = E.adopt({ v: 1, ginti: { on: true, p: 'maghrib', min: 7, count: 27 } }); // 1.0.3 ka data
+assert(old1.ginti.show && old1.ginti.min === 7 && old1.ginti.ps.join() === 'fajr,maghrib' && !old1.tahajjud.on);
+assert.equal(E.adopt({ ginti: { show: false } }).ginti.show, false);
+
+// tahajjud: teeno tareeqe
+const T = (o) => E.tahajjudAt(Object.assign({}, S, { tahajjud: Object.assign({}, S.tahajjud, o) }), ds);
+assert.equal(T({ kind: 'fajr', n: 60 }), d.fajr - 3600000); assert.equal(T({ kind: 'third' }), d.lastthird); assert.equal(c(T({ kind: 'fixed', min: 240 })), '4:00'); assert.equal(E.dateOf(T({ kind: 'fixed', min: 1410 }), I), '2026-12-26');
 
 // jamaat: sirf aaj, phir hamesha, phir Jumu'ah
 const w = (m) => E.wall(ds, m, I);
@@ -31,12 +38,12 @@ assert.equal(c(E.jamaat(S, '2027-01-01', 'zuhar')), '1:20'); assert.equal(c(E.ja
 E.setRule(S, 'maghrib', { type: 'offset', n: 4 }, 'always', ds); assert.equal(E.jamaat(S, ds, 'maghrib'), d.maghrib + 240000);
 
 // ginti jamaat se: 17:00 -> 16:50, 17:15 -> 17:05
-S.ginti.anchor = 'jamaat'; assert.equal(c(E.gintiAt(S, ds)), '5:05'); assert.equal(c(E.gintiAt(S, '2026-12-28')), '4:50'); S.ginti.anchor = 'start';
+S.ginti.anchor = 'jamaat'; S.ginti.ps = ['asr']; assert.equal(c(E.gintiAt(S, ds, 'asr')), '5:05'); assert.equal(c(E.gintiAt(S, '2026-12-28', 'asr')), '4:50'); S.ginti.ps = ['fajr', 'maghrib']; S.ginti.anchor = 'start';
 
 // agenda: har din ek hi ginti, har jamaat ka ek hi alarm
-const now = w(300), ag = E.agenda(S, now, 91), by = {};
-ag.forEach((e) => { assert(e.at > now); if (e.type !== 'note') { const k = E.dateOf(e.at, I) + e.type + (e.p || ''); assert(!by[k], 'do baar ' + k); by[k] = 1; } });
-assert.equal(ag.filter((e) => e.type === 'ginti').length, 90); console.log('agenda', ag.length, 'KB', Math.round(JSON.stringify(ag).length / 1024));
+S.tahajjud.on = true; const now = w(240), ag = E.agenda(S, now, 91), by = {};
+ag.forEach((e) => { assert(e.at > now); if (e.type !== 'note') { const k = E.dateOf(e.at, I) + e.type + (e.p || '') + (e.type === 'ginti' ? E.minOf(e.at, I) < 720 : ''); assert(!by[k], 'do baar ' + k); by[k] = 1; } });
+assert.equal(ag.filter((e) => e.type === 'ginti').length, 180); assert.equal(ag.filter((e) => e.type === 'tahajjud').length, 90); console.log('agenda', ag.length, 'KB', Math.round(JSON.stringify(ag).length / 1024));
 
 // purana record nahi badalta
 const sec = E.section(S, ds, 'fajr', true); sec.c[sec.items[0].id] = 27; const old = JSON.stringify(S.days[ds]);

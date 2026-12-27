@@ -127,6 +127,7 @@ public class MainActivity extends Activity implements PlayService.Ui {
     protected void onResume() {
         super.onResume();
         PlayService.ui = this;
+        if (PlayService.alarmOn && PlayService.hard) { startActivity(new Intent(this, TahajjudActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
         if (ready) { send("resume"); ginti(PlayService.state, PlayService.num, PlayService.count, null); }
     }
 
@@ -324,7 +325,12 @@ public class MainActivity extends Activity implements PlayService.Ui {
         @JavascriptInterface public void gintiCtl(String a) { h.post(() -> startService(new Intent(MainActivity.this, PlayService.class).setAction(a))); }
 
         @JavascriptInterface public void testAlarm(String mode) {
-            Intent i = new Intent(c(), PlayService.class).setAction("alarm").putExtra("title", "Test").putExtra("text", "5:00").putExtra("p", "asr").putExtra("mode", mode).putExtra("dur", 15);
+            soon(new Intent(c(), PlayService.class).setAction("alarm").putExtra("title", "Test").putExtra("text", "5:00").putExtra("p", "asr").putExtra("mode", mode).putExtra("dur", 15));
+        }
+
+        @JavascriptInterface public void testTahajjud(String data) { soon(new Intent(c(), PlayService.class).setAction("tahajjud").putExtra("text", "").putExtra("data", data)); }
+
+        private void soon(Intent i) {
             PendingIntent p = PendingIntent.getForegroundService(c(), 9, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             if (Agenda.exactOk(c())) c().getSystemService(AlarmManager.class).setAlarmClock(new AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 5000, p), p);
             else h.postDelayed(() -> startForegroundService(i), 5000);

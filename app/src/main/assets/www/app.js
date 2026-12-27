@@ -20,7 +20,7 @@
     try { t = N ? N.getState() : localStorage.getItem('tt'); } catch (e) { /* preview */ }
     const d = E.defaults();
     if (!t) return d;
-    try { const o = JSON.parse(t); return Object.assign(d, o, { ginti: Object.assign(d.ginti, o.ginti), alarms: Object.assign(d.alarms, o.alarms) }); } catch (e) { return d; }
+    try { return E.adopt(JSON.parse(t)); } catch (e) { return d; }
   }
   function save(sched) {
     const t = JSON.stringify(S);
@@ -92,14 +92,22 @@
       <p class="left num" id="left">${left(n.at - now())} baaqi</p></div></section>
       <div class="wrap two"><div class="stk">
       ${issues.length ? `<button class="warn" style="margin:0;text-align:left" data-a="settings">${esc(issues[0].t)} Theek karne ke liye dabao.</button>` : ''}
-      ${g ? `<button class="gcard" data-a="tab" data-v="ginti"><div><div class="b" style="font-size:18px">${E.NAMES[E.gintiFor(S)]} se pehle ki ginti</div><div class="gm num">${E.dateOf(g, tz()) === ds ? 'Aaj' : 'Kal'} ${ck(g)} par khud shuru, 1 se ${S.ginti.count}</div></div><span class="go">${ic('wave')}</span></button>` : ''}
+      ${g ? `<button class="gcard" data-a="tab" data-v="ginti"><div><div class="b" style="font-size:18px">${E.NAMES[g.p]} se pehle ki ginti</div><div class="gm num">${E.dateOf(g.at, tz()) === ds ? 'Aaj' : 'Kal'} ${ck(g.at)} par khud shuru, 1 se ${S.ginti.count}</div></div><span class="go">${ic('wave')}</span></button>` : ''}
+      ${tahCard()}
       <div class="g2"><div class="card end"><div class="sm mute">Sahar ka aakhri waqt</div><div class="t num">${ck(d2.saharEnd)}</div></div><div class="card end"><div class="sm mute">Fajr ka aakhri waqt</div><div class="t num">${ck(d2.sunrise)}</div></div></div>
       </div><div class="stk"><div class="card">${rows}</div><p class="sm mute num" style="padding:0 6px">${kal ? 'Kal, ' : ''}${dlabel(ds2)}. Asr ${S.madhhab === 'shafai' ? 'Shafai' : 'Hanafi'} hisaab se hai. ${S.madhhab === 'shafai' ? 'Hanafi' : 'Shafai'} waqt ${ck(S.madhhab === 'shafai' ? d2.asrHanafi : d2.asrShafai)}.</p></div></div></main>`;
   }
   function nextGinti() {
-    for (let k = 0; k < 2; k++) { const g = E.gintiAt(S, E.addDays(td(), k)); if (g && g > now()) return g; }
+    const c = [];
+    [0, 1].forEach((k) => E.gintiFor(S).forEach((p) => { const at = E.gintiAt(S, E.addDays(td(), k), p); if (at && at > now()) c.push({ at, p }); }));
+    return c.sort((x, y) => x.at - y.at)[0] || null;
+  }
+  function nextTah() {
+    for (let k = 0; k < 3; k++) { const t = E.tahajjudAt(S, E.addDays(td(), k)); if (t && t > now()) return t; }
     return null;
   }
+  const when = (ms) => (E.dateOf(ms, tz()) === td() ? (E.minOf(ms, tz()) < 720 ? 'Aaj' : 'Aaj raat') : 'Kal') + ' ' + ck(ms);
+  const tahCard = () => { const t = nextTah(), on = S.tahajjud.on; return t ? `<div class="gcard tah"><button data-a="tah" style="flex:1;min-height:52px"><div class="b" style="font-size:18px">Tahajjud ka alarm</div><div class="gm num">${on ? when(t).replace('Aaj raat', 'Aaj') + ' par, ' + left(t - now()) + ' baaqi' : 'Band hai. Waqt chunne ke liye dabao.'}</div></button><button class="sw" role="switch" aria-checked="${on}" aria-label="Tahajjud ka alarm" data-a="tahon"><i></i></button></div>` : ''; };
 
   function vSec() {
     const ds = secDate || td(), isT = ds === td(), past = !isT, s = E.section(S, ds, sec), pr = E.progress(s), rec = !past || (S.days[ds] && S.days[ds][sec]);
@@ -142,7 +150,7 @@
 
   function vNafil() {
     const ds = td(), t = now(), l = E.nafil(S, ds);
-    return `<main><div class="ttl"><h1>Nafil namaazen</h1></div><div class="wrap"><p class="mute" style="margin-top:-8px;padding:0 6px">${dlabel(ds)}, ${esc(S.loc.name)}</p><div class="card">${l.map((n) => {
+    return `<main><div class="ttl"><h1>Nafil namaazen</h1></div><div class="wrap"><p class="mute" style="margin-top:-8px;padding:0 6px">${dlabel(ds)}, ${esc(S.loc.name)}</p>${tahCard()}<div class="card">${l.map((n) => {
       const on = t >= n.a && t < n.b, inner = `<span><span class="n">${esc(n.name)}</span>${on ? ' <span class="tag">abhi</span>' : ''}<br><span class="sm mute">${esc(n.note || '')}${n.remind ? (n.note ? ', ' : '') + 'yaad dihaani lagi hai' : ''}</span></span><span class="r num">${ck(n.a)} se ${ck(n.b)}</span>`;
       return n.block ? `<div class="nf blk">${inner}</div>` : `<button class="nf ${on ? 'now' : ''}" data-a="nafil" data-i="${n.id}">${inner}</button>`;
     }).join('')}</div><button class="btn" data-a="nafil">${ic('plus')}Apni nafil jodo</button><p class="sm mute" style="padding:0 6px">Kisi nafil ko daba kar uska waqt apne buzurgon ke bataaye hue tareeqe par set kar sakte ho.</p></div></main>`;
@@ -151,9 +159,9 @@
   function vGinti() {
     const g = S.ginti, run = G.state !== 'idle', n = G.n || 0, tot = run ? G.count : g.count, gt = nextGinti();
     const seg = Array.from({ length: tot }, (_, i) => { const a = (i + 0.18) / tot * 2 * Math.PI, b = (i + 0.82) / tot * 2 * Math.PI, X = (q) => (150 + 140 * Math.sin(q)).toFixed(1), Y = (q) => (150 - 140 * Math.cos(q)).toFixed(1); return `<path class="seg ${i < n ? 'f' : ''}" d="M${X(a)} ${Y(a)}A140 140 0 0 1 ${X(b)} ${Y(b)}"/>`; }).join('');
-    const msg = G.state === 'run' ? (n ? 'Dua padho' : 'Shuru ho rahi hai') : G.state === 'pause' ? 'Ruki hui hai' : gt ? (E.dateOf(gt, tz()) === td() ? 'aaj ' : 'kal ') + ck(gt) + ' par' : g.on ? E.NAMES[E.gintiFor(S)] + ' ki jamaat set karo' : 'Khud shuru hona band hai';
+    const msg = G.state === 'run' ? (n ? 'Dua padho' : 'Shuru ho rahi hai') : G.state === 'pause' ? 'Ruki hui hai' : gt ? (E.dateOf(gt.at, tz()) === td() ? 'aaj ' : 'kal ') + ck(gt.at) + ' par' : g.on && g.ps.length ? 'Pehle jamaat ka waqt set karo' : 'Khud shuru hona band hai';
     const route = N ? (info.bt ? info.btName || 'Bluetooth' : g.route === 'bt' ? 'Bluetooth juda nahi' : 'Phone ka speaker') : 'Phone ka speaker';
-    return `<section class="gin ${G.state === 'run' ? 'run' : ''}">${scene('night')}<div class="in"><div class="hbar"><span class="b" style="font-size:19px;padding-left:6px">${E.NAMES[E.gintiFor(S)]} se pehle ki ginti</span><button class="pill" data-a="gset" aria-label="Ginti ki settings">${ic('gear')}</button></div>
+    return `<section class="gin ${G.state === 'run' ? 'run' : ''}">${scene('night')}<div class="in"><div class="hbar"><span class="b" style="font-size:19px;padding-left:6px">${gt ? E.NAMES[gt.p] + ' se pehle ki ginti' : 'Awaaz wali ginti'}</span><button class="pill" data-a="gset" aria-label="Ginti ki settings">${ic('gear')}</button></div>
       <div class="big"><svg viewBox="0 0 300 300" aria-hidden="true"><circle class="breath" cx="150" cy="150" r="124"/>${seg}</svg><div class="v"><b class="num">${run ? n || 1 : tot}</b><span>${msg}</span></div></div>
       <div class="info"><span>Awaaz yahan aayegi</span><b>${esc(route)}</b></div>
       ${!run ? `<button class="btn p" data-a="gstart">Abhi shuru karo</button><button class="btn" style="margin-top:10px" data-a="gtest">3 number suna kar dekho</button>`
@@ -167,7 +175,7 @@
     const o = [], i = info;
     if (i.notif === false) o.push({ k: 'notif', t: 'Notification ki ijaazat band hai, alarm nazar nahi aayega.' });
     if (i.exact === false) o.push({ k: 'exact', t: 'Theek waqt par alarm ki ijaazat band hai.' });
-    if (i.voice === false) o.push({ k: 'voice', t: 'Ginti ki awaaz tayyar nahi hai.' });
+    if (i.voice === false && S.ginti.show) o.push({ k: 'voice', t: 'Ginti ki awaaz tayyar nahi hai.' });
     if (i.battery === false) o.push({ k: 'battery', t: 'Phone battery bachane ke liye alarm rok sakta hai.' });
     if (i.full === false) o.push({ k: 'full', t: 'Lock screen par poora alarm dikhane ki ijaazat band hai.' });
     return o;
@@ -191,7 +199,7 @@
       <div class="set col"><span class="k">Sahar khatm hone se pehle</span>${seg('sahar', MINS([0, 15, 30, 60], 'Nahi'), S.sahar)}</div>
       ${row('Alarm suna kar dekho', '5 second baad bajega', 'Test', 'atest')}</div>
       <div class="gh">App</div><div class="card"><div class="set col first"><span class="k">Rang</span>${seg('theme', [['auto', 'Waqt ke saath'], ['light', 'Din'], ['dark', 'Raat']], S.theme)}</div>
-      ${row('Awaaz wali ginti', 'Waqt, gap aor awaaz', 'Kholo', 'gset')}
+      <div class="set"><span><span class="k">Awaaz wali ginti</span><br><span class="sm mute">Namaaz se pehle 1 se 27 tak ginne wala feature</span></span><button class="sw" role="switch" aria-checked="${S.ginti.show}" aria-label="Awaaz wali ginti ka feature" data-a="gshow"><i></i></button></div>${S.ginti.show ? row('Ginti ki settings', 'Kin namaazon se pehle, gap aor awaaz', 'Kholo', 'gset') : ''}
       ${row('Doosre device par le jao', 'Sab kuchh ek file mein save hoga', 'Export', 'export')}${row('File se wapas lao', 'Is device ka data badal jaayega', 'Import', 'import')}</div></div></div></main>`;
   }
 
@@ -202,7 +210,7 @@
     today = td(); applyTheme();
     const m = $('main'), y = m ? m.scrollTop : 0, k = view + sec + secDate;
     app.className = 'shell';
-    app.innerHTML = ({ aaj: vAaj, sections: vSec, nafil: vNafil, ginti: vGinti, settings: vSettings })[view]() + `<nav aria-label="Safhe">${NAV.map(([v, t, i]) => `<button data-a="tab" data-v="${v}" ${v === view ? 'aria-current="page"' : ''}><span>${ic(i)}</span>${t}</button>`).join('')}</nav>`;
+    app.innerHTML = ({ aaj: vAaj, sections: vSec, nafil: vNafil, ginti: vGinti, settings: vSettings })[view]() + `<nav aria-label="Safhe">${NAV.filter((x) => x[0] !== 'ginti' || S.ginti.show).map(([v, t, i]) => `<button data-a="tab" data-v="${v}" ${v === view ? 'aria-current="page"' : ''}><span>${ic(i)}</span>${t}</button>`).join('')}</nav>`;
     if (k === last && $('main')) $('main').scrollTop = y;
     last = k;
     if (N) N.bars(view === 'nafil' || view === 'settings' ? !document.documentElement.classList.contains('dark') : false, !document.documentElement.classList.contains('dark'));
@@ -217,7 +225,7 @@
     if (s === 2) return wrap('maghrib', 'Jamaat ke waqt', 'Apni masjid ke waqt daalo. Jo abhi yaad na ho, usay khaali chhod do.', `${P.map((p) => { const j = E.jamaat(S, td(), p); return `<button class="set ${p === 'fajr' ? 'first' : ''}" style="padding:8px 2px" data-a="jamaat" data-p="${p}"><span class="k">${E.NAMES[p]}<br><span class="sm mute num" style="font-weight:500">${ck(E.day(S, td())[p])} se</span></span><span class="val num" style="font-size:${j ? 24 : 15}px">${j ? ck(j) : 'Set karo'}</span></button>`; }).join('')}<button class="btn p" style="margin-top:12px" data-a="ob3">Aage</button>`);
     refreshInfo();
     const pb = problems().filter((p) => p.k !== 'voice');
-    return wrap('ishaa', 'Bas aakhri baat', 'App band ho tab bhi alarm aor ginti waqt par chalein, iske liye yeh ijaazaten chaahiye.', `${pb.map((p, i) => `<button class="set ${i ? '' : 'first'}" style="padding:10px 2px" data-a="fix" data-k="${p.k}"><span class="k">${{ notif: 'Notification', exact: 'Theek waqt par alarm', battery: 'Background mein chalna', full: 'Lock screen par alarm' }[p.k]}</span><span class="val">Ijaazat do</span></button>`).join('') || '<p class="b" style="text-align:center;padding:8px 0 14px">Sab tayyar hai</p>'}<button class="btn p" style="margin-top:12px" data-a="obdone">App shuru karo</button>`);
+    return wrap('ishaa', 'Bas aakhri baat', 'App band ho tab bhi alarm aor ginti waqt par chalein, iske liye yeh ijaazaten chaahiye.', `${pb.map((p, i) => `<button class="set ${i ? '' : 'first'}" style="padding:10px 2px" data-a="fix" data-k="${p.k}"><span class="k">${{ notif: 'Notification', exact: 'Theek waqt par alarm', battery: 'Background mein chalna', full: 'Lock screen par alarm' }[p.k]}</span><span class="val">Ijaazat do</span></button>`).join('') || '<p class="b" style="text-align:center;padding:8px 0 14px">Sab tayyar hai</p>'}<div class="set" style="padding:10px 2px"><span><span class="k">Awaaz wali ginti</span><br><span class="sm mute">Fajr aor Maghrib se 10 minute pehle 1 se 27</span></span><button class="sw" role="switch" aria-checked="${S.ginti.show}" aria-label="Awaaz wali ginti" data-a="gshow"><i></i></button></div><button class="btn p" style="margin-top:12px" data-a="obdone">App shuru karo</button>`);
   }
 
   // ---- sheets ----
@@ -238,7 +246,7 @@
   const SH = {
     jamaat(o) {
       const ds = jDate(o), d = E.day(S, ds), at = E.ruleTime(S, ds, o.p, jRule(o)), m = E.minOf(at, tz()), end = E.endOf(S, ds, o.p), bad = at < d[o.p] || at >= end;
-      const g = o.p === E.gintiFor(S) && S.ginti.on && S.ginti.anchor === 'jamaat';
+      const g = S.ginti.show && S.ginti.ps.includes(o.p) && S.ginti.on && S.ginti.anchor === 'jamaat';
       const sc = [['always', 'Aaj se hamesha'], ['today', 'Sirf aaj'], ['date', 'Khaas tareekh']]; if (o.p === 'zuhar') sc.push(['jumuah', 'Jumu\'ah']);
       return head((o.scope === 'jumuah' ? 'Jumu\'ah' : E.NAMES[o.p]) + ' ki jamaat') + `<div class="jt">${scene(o.p)}<div class="htime num">${E.clockMin(m)}<small>${E.ampm(m)}</small></div><div class="q">${[-5, -1, 1, 5].map((x) => `<button data-a="jadd" data-d="${x}" aria-label="${Math.abs(x)} minute ${x < 0 ? 'kam' : 'zyada'}">${x > 0 ? '+' : '−'}${Math.abs(x)}</button>`).join('')}</div><p class="num">${E.NAMES[o.p]} ka waqt ${ck(d[o.p])} se ${ck(end)} tak</p></div>
       ${bad ? '<div class="warn">Yeh waqt is namaaz ke waqt se baahar hai. Dekh lo ke sahi hai.</div>' : ''}
@@ -253,7 +261,7 @@
       const cnt = o.type === 'count' || o.type === 'voice';
       return head(o.id ? 'Cheez badlo' : 'Nayi cheez') + `<div class="fld"><label for="in">Naam</label><input id="in" type="text" data-f="name" value="${esc(o.name)}" placeholder="Maslan Durood Sharif"></div>
       <div class="fld"><label for="ix">Dua ya apna note (Roman, Urdu ya Arabic)</label><textarea id="ix" rows="3" dir="auto" data-f="text" placeholder="Poori dua yahan likh sakte ho">${esc(o.text)}</textarea></div>
-      <div class="fld"><div class="lb">Kis tareh ki cheez hai</div>${sseg('type', [['count', 'Ginti'], ['tick', 'Tick'], ['read', 'Padhna'], ['voice', 'Awaaz']])}</div>
+      <div class="fld"><div class="lb">Kis tareh ki cheez hai</div>${sseg('type', [['count', 'Ginti'], ['tick', 'Tick'], ['read', 'Padhna']].concat(S.ginti.show || o.type === 'voice' ? [['voice', 'Awaaz']] : []))}</div>
       ${cnt ? `<div class="fld"><div class="lb">${o.type === 'voice' ? 'Awaaz kahan tak ginegi' : 'Kitni baar'}</div>${stepper('target', 'Kitni baar')}</div>` : ''}
       ${o.type === 'voice' ? `<div class="fld"><div class="lb">Har number ke baad kitne second</div>${stepper('gap', 'Second')}</div>` : ''}
       <div class="fld"><div class="lb">Yeh tabdeeli</div>${sseg('scope', [['always', 'Aaj se hamesha'], ['today', 'Sirf aaj']])}</div>
@@ -273,16 +281,28 @@
       return head('Apni jagah') + `<button class="btn p" data-a="gps">${ic('pin')}${o.busy ? 'Dhoond raha hai' : 'Meri location dhoondo'}</button><div class="fld" style="margin:14px 0 12px"><label for="cq">Ya sheher chuno</label><input id="cq" type="text" data-f="q" value="${esc(o.q || '')}" placeholder="Sheher ka naam"></div><div class="card" id="cl">${cityList(l)}</div>`;
     },
     ginti() {
-      const g = S.ginti, gp = E.gintiFor(S), d = E.day(S, td()), sec1 = Math.round(g.count * (g.gap + 0.6));
+      const g = S.ginti, d = E.day(S, td()), sec1 = Math.round(g.count * (g.gap + 0.6));
       return head('Ginti ki settings') + `<div class="card">
       <div class="set first"><span><span class="k">Roz khud shuru ho</span><br><span class="sm mute">App band ho tab bhi</span></span><button class="sw" role="switch" aria-checked="${g.on}" aria-label="Roz khud shuru ho" data-a="gv" data-k="on" data-x="${!g.on}"><i></i></button></div>
-      <div class="set col"><span class="k">Kis namaaz se pehle?</span><div class="seg2" style="grid-auto-columns:auto">${P.map((x) => `<button aria-pressed="${gp === x}" data-a="gv" data-k="p" data-x="${x}" style="font-size:14px">${E.NAMES[x]}</button>`).join('')}</div>
-      <div class="seg2">${[['start', E.NAMES[gp] + ' ka waqt, ' + ck(d[gp])], ['jamaat', E.NAMES[gp] + ' ki jamaat' + (E.jamaat(S, td(), gp) ? ', ' + ck(E.jamaat(S, td(), gp)) : '')]].map(([v, t]) => `<button aria-pressed="${g.anchor === v}" data-a="gv" data-k="anchor" data-x="${v}">${t}</button>`).join('')}</div></div>
+      <div class="set col"><span class="k">Kin namaazon se pehle?</span><div class="seg2" style="grid-auto-columns:auto">${P.map((x) => `<button aria-pressed="${g.ps.includes(x)}" data-a="gp" data-p="${x}" style="font-size:14px">${E.NAMES[x]}</button>`).join('')}</div><span class="sm mute">Ek se zyada bhi chun sakte ho.</span>
+      <div class="seg2">${[['start', 'Waqt shuru hone se'], ['jamaat', 'Jamaat se']].map(([v, t]) => `<button aria-pressed="${g.anchor === v}" data-a="gv" data-k="anchor" data-x="${v}">${t}</button>`).join('')}</div>
+      <span class="sm b num">${E.gintiFor(S).map((x) => { const at = E.gintiAt(Object.assign({}, S, { ginti: Object.assign({}, g, { show: true, on: true }) }), td(), x); return E.NAMES[x] + ': ' + (at ? ck(at) : 'jamaat set karo'); }).join(', ') || 'Koi namaaz nahi chuni'}</span></div>
       ${[['min', 'Kitne minute pehle', 1, 60], ['count', 'Kahan tak gine', 1, 200], ['gap', 'Har number ke baad khaamoshi (second)', 1, 60]].map(([k, t, a, b]) => `<div class="set col"><span class="k">${t}</span><div class="step"><button data-a="gst" data-k="${k}" data-d="-1" data-lo="${a}" data-hi="${b}" aria-label="Kam">−</button><input class="num" type="number" value="${g[k]}" data-g="${k}" data-lo="${a}" data-hi="${b}" aria-label="${t}"><button data-a="gst" data-k="${k}" data-d="1" data-lo="${a}" data-hi="${b}" aria-label="Zyada">+</button></div></div>`).join('')}
       <div class="set col"><span class="k">Awaaz kahan aaye</span><div class="seg2">${[['any', 'Bluetooth, warna phone'], ['bt', 'Sirf Bluetooth']].map(([v, t]) => `<button aria-pressed="${g.route === v}" data-a="gv" data-k="route" data-x="${v}">${t}</button>`).join('')}</div></div></div>
       <p class="sm mute num" style="padding:12px 6px">Poori ginti taqreeban ${Math.floor(sec1 / 60)} minute ${sec1 % 60} second chalegi. Call aane ya Bluetooth tootne par ruk jaayegi.</p>`;
     },
     adj() { return head('Waqt mein farq') + `<p class="mute" style="margin-bottom:14px">Masjid ke calendar se jitna farq ho, utne minute kam ya zyada karo.</p>` + P.map((p) => `<div class="fld"><div class="lb num">${E.NAMES[p]}, ${ck(E.day(S, td())[p])}</div><div class="step"><button data-a="ad" data-p="${p}" data-d="-1" aria-label="Kam">−</button><input class="num" readonly type="text" value="${S.adj[p] > 0 ? '+' : ''}${S.adj[p] || 0} minute" aria-label="${E.NAMES[p]}"><button data-a="ad" data-p="${p}" data-d="1" aria-label="Zyada">+</button></div></div>`).join(''); }
+  };
+  SH.tah = (o) => {
+    const T = S.tahajjud, t = nextTah(), v = (k, l) => `<div class="seg2">${l.map(([x, n]) => `<button aria-pressed="${T[k] === x}" data-a="tv" data-k="${k}" data-x="${x}">${n}</button>`).join('')}</div>`, d = E.day(S, E.dateOf(t, tz())), bad = T.on && d && t >= d.fajr && t < d.isha;
+    return head('Tahajjud ka alarm') + `<div class="jt">${scene('ishaa')}<div class="htime num">${ck(t)}<small>${E.ampm(E.minOf(t, tz()))}</small></div><p class="num">${T.on ? left(t - now()) + ' baaqi' : 'Alarm abhi band hai'}</p></div>${bad ? '<div class="warn">Yeh waqt Ishaa aor Fajr ke beech nahi hai. Dekh lo.</div>' : ''}
+      <div class="card"><div class="set first"><span class="k">Roz uthaaye</span><button class="sw" role="switch" aria-checked="${T.on}" aria-label="Tahajjud ka alarm" data-a="tahon"><i></i></button></div>
+      <div class="set col"><span class="k">Kab</span>${v('kind', [['fajr', 'Fajr se pehle'], ['third', 'Aakhri tihaayi raat'], ['fixed', 'Khud waqt chuno']])}
+      ${T.kind === 'fajr' ? `<div class="step"><button data-a="tst" data-d="-5" aria-label="Kam">−</button><input class="num" readonly type="text" value="${T.n} minute" aria-label="Kitne minute pehle"><button data-a="tst" data-d="5" aria-label="Zyada">+</button></div>` : T.kind === 'fixed' ? `<input type="time" data-t="min" aria-label="Waqt" value="${String(Math.floor(T.min / 60)).padStart(2, '0')}:${String(T.min % 60).padStart(2, '0')}">` : ''}</div>
+      <div class="set col"><span class="k">Alarm band karne ke liye hisaab ke sawaal</span>${v('math', [[3, '3'], [5, '5'], [8, '8'], [12, '12']])}</div>
+      <div class="set col"><span class="k">Aor itne qadam chalna</span>${v('steps', [[0, 'Nahi'], [20, '20'], [40, '40'], [80, '80']])}</div>
+      <div class="set col"><label class="k" for="ow">Apne dill ke alfaaz (chaaho to)</label><textarea id="ow" rows="4" data-t="own" placeholder="Jo baat tumhen jagaa de, yahan likho">${esc(o.own)}</textarea><span class="sm mute">Do paighaamon ke beech ek khaali line chhodo. Yeh bhi alarm mein aayenge.</span></div></div>
+      <button class="btn p" style="margin-top:14px" data-a="ttest">Abhi try karo</button><p class="sm mute" style="padding:12px 6px 0">Alarm dheere shuru hoga aor badhta jaayega. Sawaal aor qadam poore karne par hi band hoga, warna 20 minute tak bajega. Agar alarm ka volume kam ho to app usay khud badhaayegi, phir wapas kar degi.</p>`;
   };
   const cityList = (l) => l.slice(0, 80).map((c) => `<button class="set" data-a="pickcity" data-n="${esc(c.name)}"><span class="k">${esc(c.name)}</span></button>`).join('') || '<div class="empty mute">Yeh naam nahi mila. Location wala button istemaal karo.</div>';
 
@@ -355,6 +375,11 @@
     fix: (d) => { if (N) N.ask(d.k); },
     setv: (d) => { S[d.k] = d.k === 'pre' || d.k === 'sahar' ? +d.x : d.x; save(true); render(); },
     adj: () => openSheet({ t: 'adj' }), ad: (d) => { S.adj[d.p] = clamp((S.adj[d.p] || 0) + +d.d, -60, 60); save(true); drawSheet(); render(); },
+    gp: (d) => { const l = S.ginti.ps, k = l.indexOf(d.p); if (k >= 0) l.splice(k, 1); else l.push(d.p); gch(); },
+    gshow: () => { S.ginti.show = !S.ginti.show; save(true); if (sheet) drawSheet(); render(); if (S.ginti.show && N) N.prepareVoice(S.ginti.count); },
+    tah: () => openSheet({ t: 'tah', own: S.tahajjud.own.join('\n\n') }), tahon: () => { S.tahajjud.on = !S.tahajjud.on; save(true); render(); if (sheet) drawSheet(); else if (S.tahajjud.on) { toast('Tahajjud ka alarm ' + when(nextTah()).replace('Aaj raat', 'Aaj') + ' par lag gaya'); } },
+    tv: (d) => { S.tahajjud[d.k] = d.k === 'kind' ? d.x : +d.x; save(true); drawSheet(); render(); }, tst: (d) => { S.tahajjud.n = clamp(S.tahajjud.n + +d.d, 10, 300); save(true); drawSheet(); render(); },
+    ttest: () => { const T = S.tahajjud; if (N) { N.testTahajjud(JSON.stringify({ type: 'tahajjud', text: ck(now()), math: T.math, steps: T.steps, own: T.own, end: now() + 3600000 })); toast('5 second mein bajega. Poora hal karne par hi band hoga.'); } else toast('Yeh sirf Android app mein chalta hai'); },
     gset: () => openSheet({ t: 'ginti' }), gv: (d) => { S.ginti[d.k] = d.k === 'on' ? d.x === 'true' : d.x; gch(); }, gst: (d) => { S.ginti[d.k] = clamp(S.ginti[d.k] + +d.d, +d.lo, +d.hi); gch(); },
     gstart: () => gstart(S.ginti.count, S.ginti.gap), gtest: () => gstart(3, S.ginti.gap), gctl: (d) => gctl(d.c),
     atest: () => { if (N) { N.testAlarm(S.alarmMode); toast('5 second mein bajega. Phone lock karke bhi dekho.'); } },
@@ -387,8 +412,8 @@
     else if (m.t === 'insets') { document.documentElement.style.setProperty('--top', m.top + 'px'); document.documentElement.style.setProperty('--bot', m.bot + 'px'); }
     else if (m.t === 'resume') { refreshInfo(); if (S.ready) { if (S.loc.mode === 'gps' && N) N.locate(false); schedule(); } if (!sheet) render(); }
     else if (m.t === 'info') { refreshInfo(); if (!sheet) render(); }
-    else if (m.t === 'go') { if (S.ready) { close(); view = m.v; if (m.p) { sec = m.p; secDate = null; } render(); } }
-    else if (m.t === 'import') { try { const o = JSON.parse(m.data); if (o.v !== 1 || !o.loc || !o.tpl || !o.jamaat || !o.days) throw 0; const bk = S; S = Object.assign(E.defaults(), o); save(true); render(); toast('Data aa gaya', 'Wapas purana', () => { S = bk; save(true); render(); }); } catch (e) { toast('Yeh TimerTracker ki file nahi hai'); } }
+    else if (m.t === 'go') { if (S.ready) { close(); view = m.v === 'ginti' && !S.ginti.show && G.state === 'idle' ? 'aaj' : m.v; if (m.p) { sec = m.p; secDate = null; } render(); } }
+    else if (m.t === 'import') { try { const o = JSON.parse(m.data); if (o.v !== 1 || !o.loc || !o.tpl || !o.jamaat || !o.days) throw 0; const bk = S; S = E.adopt(o); save(true); render(); toast('Data aa gaya', 'Wapas purana', () => { S = bk; save(true); render(); }); } catch (e) { toast('Yeh TimerTracker ki file nahi hai'); } }
     else if (m.t === 'toast') toast(m.msg);
   };
   window.onBack = () => { if (sheet) { close(); return true; } if (S.ready && view !== 'aaj') { view = 'aaj'; render(); return true; } if (!S.ready && obStep) { obStep--; render(); return true; } return false; };
@@ -398,7 +423,7 @@
     const b = e.target.closest('[data-a]'); if (b && !b.disabled && A[b.dataset.a]) A[b.dataset.a](b.dataset);
   });
   document.addEventListener('input', (e) => {
-    const f = e.target.dataset.f; if (!f || !sheet) return;
+    const f = e.target.dataset.f; if (sheet && e.target.dataset.t === 'own') sheet.own = e.target.value; if (!f || !sheet) return;
     if (f === 'time') { const v = e.target.value.split(':'); if (v.length === 2) { sheet.min = +v[0] * 60 + +v[1]; } }
     else if (f === 'date') { if (e.target.value) sheet.date = e.target.value; }
     else sheet[f] = e.target.value;
@@ -406,7 +431,9 @@
   });
   document.addEventListener('change', (e) => {
     const d = e.target.dataset;
-    if (d.c === 'method') { S.method = e.target.value; save(true); render(); }
+    if (d.t === 'own') { S.tahajjud.own = e.target.value.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean); save(true); }
+    else if (d.t === 'min') { const v = e.target.value.split(':'); if (v.length === 2) { S.tahajjud.min = +v[0] * 60 + +v[1]; save(true); drawSheet(); render(); } }
+    else if (d.c === 'method') { S.method = e.target.value; save(true); render(); }
     else if (d.g) { S.ginti[d.g] = num(e.target.value, +d.lo, +d.hi, S.ginti[d.g]); gch(); }
     else if (sheet && sheet.t === 'jamaat') { if (d.f === 'n') sheet.n = num(sheet.n, 0, 300, 0); drawSheet(); }
   });

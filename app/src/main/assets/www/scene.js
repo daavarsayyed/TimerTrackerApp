@@ -19,7 +19,7 @@ window.Scene = (function () {
     const stars = dark || phase === 'maghrib' ? STARS.map((s) => `<circle cx="${s[0].toFixed(0)}" cy="${s[1].toFixed(0)}" r="${s[2].toFixed(1)}" opacity="${(s[3] * (phase === 'maghrib' ? 0.4 : 1)).toFixed(2)}"/>`).join('') : '';
     const f = Math.max(0, Math.min(1, frac)), x = 436 + 150 * f, y = 262 - Math.sin(Math.PI * f) * 170;
     const orb = phase === 'night' || phase === 'ishaa' || phase === 'fajr'
-      ? `<g transform="translate(548 96)"><circle r="60" fill="#fff" opacity=".05"/><path d="M8 -26A27 27 0 1 0 24 14A21 21 0 1 1 8 -26Z" fill="#FBEFD2"/></g>`
+      ? `<g class="moon" transform="translate(548 96)"><circle r="60" fill="#fff" opacity=".05"/><path d="M8 -26A27 27 0 1 0 24 14A21 21 0 1 1 8 -26Z" fill="#FBEFD2"/></g>`
       : `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="96" fill="url(#g${id})"/><circle r="21" fill="#FFF6DC"/></g>`;
     return `<svg class="scene" viewBox="0 0 800 360" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <defs><linearGradient id="s${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset=".55" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[2]}"/></linearGradient>

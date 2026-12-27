@@ -31,6 +31,8 @@ import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import java.io.IOException;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Jamaat ka alarm aor awaaz wali ginti. App band ho tab bhi chalta hai. */
 public class PlayService extends Service {
@@ -40,6 +42,13 @@ public class PlayService extends Service {
     static volatile boolean alarmOn;
     static volatile String state = "idle";
     static volatile int num, count;
+
+    /** Tahajjud: alarm ka data, aakhri baar kab chhua, aor qadam ginte waqt vibration band. */
+    static volatile String tahajjud = "{}";
+    static volatile boolean hard, still;
+    private static volatile long touch;
+
+    static void touched() { touch = SystemClock.elapsedRealtime(); }
 
     private static final int ID = 1;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -94,13 +103,14 @@ public class PlayService extends Service {
                 startGinti(i);
                 break;
             case "alarm":
+            case "tahajjud":
                 startAlarm(i);
                 break;
             case "pause": pause(null); break;
             case "resume": resume(false); break;
             case "repeat": resume(true); break;
             case "stop": stopGinti(null); break;
-            case "alarmstop": stopAlarm(false); break;
+            case "alarmstop": if (!hard || i.getBooleanExtra("solved", false)) stopAlarm(false); break;
             default:
         }
         if (player == null && !alarmOn) quit();
@@ -323,10 +333,10 @@ public class PlayService extends Service {
     private final Runnable alarmEnd = () -> { stopAlarm(true); if (player == null) quit(); };
 
     private Notification alarmNote(boolean loud) {
-        Intent f = new Intent(this, AlarmActivity.class).putExtra("title", title).putExtra("text", text).putExtra("p", prayer).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent f = new Intent(this, hard ? TahajjudActivity.class : AlarmActivity.class).putExtra("title", title).putExtra("text", text).putExtra("p", prayer).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent full = PendingIntent.getActivity(this, 3, f, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = Notes.base(this, Notes.ALARM, title + " ki jamaat ka waqt", text).setOngoing(true).setCategory(Notification.CATEGORY_ALARM).setContentIntent(full)
-            .addAction(button(android.R.drawable.ic_menu_close_clear_cancel, "Alarm band karo", "alarmstop"));
+        Notification.Builder b = Notes.base(this, Notes.ALARM, hard ? "Tahajjud ka waqt" : title + " ki jamaat ka waqt", hard ? "Uthne ke liye yahan dabao" : text).setOngoing(true).setCategory(Notification.CATEGORY_ALARM).setContentIntent(full);
+        if (!hard) b.addAction(button(android.R.drawable.ic_menu_close_clear_cancel, "Alarm band karo", "alarmstop"));
         if (loud) b.setFullScreenIntent(full, true);
         return b.build();
     }
@@ -334,12 +344,16 @@ public class PlayService extends Service {
     private void startAlarm(Intent i) {
         if (player != null) { endPlayer(); num = 0; say("idle", null); }
         silence();
-        title = i.getStringExtra("title");
+        hard = "tahajjud".equals(i.getAction());
+        still = false;
+        touch = 0;
+        if (hard) tahajjud = night(i.getStringExtra("data"));
+        title = hard ? "Tahajjud" : i.getStringExtra("title");
         text = i.getStringExtra("text");
         prayer = i.getStringExtra("p");
         alarmOn = true;
         foreground(alarmNote(true));
-        int dur = Math.max(5, i.getIntExtra("dur", 40));
+        int dur = hard ? 20 * 60 : Math.max(5, i.getIntExtra("dur", 40));
         wake.acquire(dur * 1000L + 10_000);
         AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
         if (!"vibrate".equals(i.getStringExtra("mode"))) {
@@ -353,6 +367,7 @@ public class PlayService extends Service {
                     m.setDataSource(this, u);
                     m.setLooping(true);
                     m.prepare();
+                    if (hard) m.setVolume(0.2f, 0.2f);
                     m.start();
                     ring = m;
                     break;
@@ -361,12 +376,62 @@ public class PlayService extends Service {
                 }
             }
         }
-        if (vib != null && vib.hasVibrator()) vib.vibrate(VibrationEffect.createWaveform(new long[] {0, 700, 500, 700, 1300}, 0), aa);
+        buzz();
+        if (hard) { louder(); began = SystemClock.elapsedRealtime(); buzzing = true; h.post(ramp); }
         h.postDelayed(alarmEnd, dur * 1000L);
+    }
+
+    private void buzz() {
+        AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build();
+        if (vib != null && vib.hasVibrator()) vib.vibrate(VibrationEffect.createWaveform(new long[] {0, 700, 500, 700, 1300}, 0), aa);
+    }
+
+    private long began;
+    private boolean buzzing;
+    private int oldVolume = -1;
+
+    /** Awaaz ek minute mein dheere dheere badhti hai. Jab tak banda hal kar raha ho, dheemi rehti hai; ruk jaaye to phir tez. */
+    private final Runnable ramp = new Runnable() {
+        @Override public void run() {
+            if (!alarmOn || !hard) return;
+            long now = SystemClock.elapsedRealtime();
+            boolean busy = touch > 0 && now - touch < 15_000;
+            float v = Math.min(1f, 0.2f + 0.8f * (now - began) / 60_000f) * (busy ? 0.25f : 1f);
+            if (ring != null) ring.setVolume(v, v);
+            boolean want = !busy && !still;
+            if (want && !buzzing) buzz();
+            if (!want && buzzing && vib != null) vib.cancel();
+            buzzing = want;
+            h.postDelayed(this, 500);
+        }
+    };
+
+    private void louder() {
+        try {
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM), v = am.getStreamVolume(AudioManager.STREAM_ALARM), need = Math.round(max * 0.75f);
+            if (v < need) { am.setStreamVolume(AudioManager.STREAM_ALARM, need, 0); oldVolume = v; }
+        } catch (SecurityException e) { /* phone ne ijaazat nahi di, jo volume hai wahi sahi */ }
+    }
+
+    /** Har raat agla paighaam. */
+    private String night(String data) {
+        try {
+            JSONObject o = new JSONObject(data == null ? "{}" : data);
+            int n = Agenda.prefs(this).getInt("tahajjud", 0);
+            Agenda.prefs(this).edit().putInt("tahajjud", n + 1).apply();
+            return o.put("time", o.optString("text")).put("idx", n).toString();
+        } catch (JSONException e) {
+            return "{}";
+        }
     }
 
     private void silence() {
         h.removeCallbacks(alarmEnd);
+        h.removeCallbacks(ramp);
+        if (oldVolume >= 0) {
+            try { am.setStreamVolume(AudioManager.STREAM_ALARM, oldVolume, 0); } catch (SecurityException e) { /* rehne do */ }
+            oldVolume = -1;
+        }
         if (ring != null) { ring.release(); ring = null; }
         if (vib != null) vib.cancel();
     }
@@ -375,7 +440,8 @@ public class PlayService extends Service {
         if (!alarmOn) return;
         silence();
         alarmOn = false;
-        if (missed) Notes.reminder(this, title + " ki jamaat", "Waqt " + text + " tha");
+        if (missed) Notes.reminder(this, hard ? "Tahajjud ka alarm 20 minute baja" : title + " ki jamaat", "Waqt " + text + " tha");
+        hard = false;
     }
 
     @Override

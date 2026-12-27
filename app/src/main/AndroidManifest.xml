@@ -42,6 +42,13 @@
             android:exported="false"
             android:launchMode="singleInstance"
             android:taskAffinity="" />
+        <activity
+            android:name=".TahajjudActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="" />
         <service android:name=".PlayService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".AlarmReceiver" android:exported="false" />
         <receiver android:name=".SystemReceiver" android:exported="true">

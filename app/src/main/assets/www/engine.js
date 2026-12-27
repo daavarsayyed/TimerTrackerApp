@@ -157,11 +157,27 @@
   }
 
   // ---- ginti ----
-  const gintiFor = (S) => (NAMES[S.ginti.p] ? S.ginti.p : 'maghrib');
-  function gintiAt(S, ds) {
-    const d = day(S, ds), g = S.ginti; if (!d || !g.on) return null;
-    const p = gintiFor(S), a = g.anchor === 'jamaat' ? jamaat(S, ds, p) : d[p];
+  const gintiFor = (S) => PRAYERS.filter((p) => S.ginti.ps.includes(p));
+  function gintiAt(S, ds, p) {
+    const d = day(S, ds), g = S.ginti; if (!d || !g.show || !g.on || !g.ps.includes(p)) return null;
+    const a = g.anchor === 'jamaat' ? jamaat(S, ds, p) : d[p];
     return a ? a - g.min * MIN : null;
+  }
+
+  // ---- tahajjud: ds us Fajr ki tareekh hai jis se pehle uthna hai ----
+  function tahajjudAt(S, ds) {
+    const d = day(S, ds), t = S.tahajjud; if (!d) return null;
+    if (t.kind === 'third') return d.lastthird;
+    if (t.kind === 'fixed') return wall(t.min >= 720 ? addDays(ds, -1) : ds, t.min, S.loc.tz);
+    return d.fajr - t.n * MIN;
+  }
+
+  // purane version ka data naye mein
+  function adopt(o) {
+    const d = defaults(), s = Object.assign(d, o, { ginti: Object.assign({}, d.ginti, o.ginti), alarms: Object.assign({}, d.alarms, o.alarms), tahajjud: Object.assign({}, d.tahajjud, o.tahajjud) });
+    if (o.ginti && o.ginti.show === undefined) s.ginti.show = true;
+    delete s.ginti.p;
+    return s;
   }
 
   // ---- aane waale alarm: Android ko yehi list di jaati hai ----
@@ -179,8 +195,9 @@
         if (S.pre > 0) add({ at: j - S.pre * MIN, type: 'note', title: nm + ' ki jamaat mein ' + S.pre + ' minute', text: 'Jamaat ' + clock(j, tz) });
         add({ at: j, type: 'alarm', p, title: nm, text: clock(j, tz), mode: S.alarmMode, dur: S.alarmDur });
       });
-      const g = gintiAt(S, ds);
-      if (g) add({ at: g - 1000, type: 'ginti', count: S.ginti.count, gap: S.ginti.gap, route: S.ginti.route });
+      gintiFor(S).forEach((p) => { const g = gintiAt(S, ds, p); if (g) add({ at: g - 1000, type: 'ginti', count: S.ginti.count, gap: S.ginti.gap, route: S.ginti.route }); });
+      const th = tahajjudAt(S, ds), T = S.tahajjud;
+      if (th && T.on) add({ at: th, type: 'tahajjud', text: clock(th, tz), math: T.math, steps: T.steps, own: T.own, end: d.fajr });
       nafil(S, ds).forEach((n) => { if (n.remind) add({ at: n.a, type: 'note', title: n.name + ' ka waqt shuru', text: clock(n.a, tz) + ' se ' + clock(n.b, tz) + ' tak' }); });
     }
     out.sort((a, b) => a.at - b.at);
@@ -196,7 +213,8 @@
       v: 1, ready: false, loc: null, madhhab: 'hanafi', method: 'auto', adj: {}, theme: 'auto',
       jamaat: { fajr: null, zuhar: null, asr: null, maghrib: null, ishaa: null, jumuah: null },
       alarms: { fajr: true, zuhar: true, asr: true, maghrib: true, ishaa: true }, alarmMode: 'sound', alarmDur: 40, pre: 0, sahar: 0,
-      ginti: { on: true, p: 'maghrib', min: 10, anchor: 'start', gap: 5, count: 27, route: 'any' },
+      tahajjud: { on: false, kind: 'fajr', n: 60, min: 270, math: 5, steps: 20, own: [] },
+      ginti: { show: false, on: true, ps: ['fajr', 'maghrib'], min: 10, anchor: 'start', gap: 5, count: 27, route: 'any' },
       nafil: [
         { id: 'tahajjud', name: 'Tahajjud', note: 'Raat ka aakhri tihaayi hissa', s: { b: 'lastthird', n: 0 }, e: { b: 'fajr', n: 0 }, remind: false },
         { id: 'ishraq', name: 'Ishraq', note: 'Tuloo ke 20 minute baad', s: { b: 'sunrise', n: 20 }, e: { b: 'quarter', n: 0 }, remind: false },
@@ -234,7 +252,7 @@
     return (Math.atan2(Math.sin(d), Math.cos(f) * Math.tan(k) - Math.sin(f) * Math.cos(d)) / R + 360) % 360;
   }
 
-  const E = { PRAYERS, NAMES, METHODS, BASES, MIN, dateOf, minOf, addDays, dow, wall, clock, clockMin, ampm, day, endOf, ruleFor, ruleTime, jamaat, setRule, nafil, gintiFor, gintiAt, agenda, defaults, section, editItems, progress, uid, dist, qibla, autoMethod };
+  const E = { PRAYERS, NAMES, METHODS, BASES, MIN, dateOf, minOf, addDays, dow, wall, clock, clockMin, ampm, day, endOf, ruleFor, ruleTime, jamaat, setRule, nafil, gintiFor, gintiAt, tahajjudAt, adopt, agenda, defaults, section, editItems, progress, uid, dist, qibla, autoMethod };
   root.Engine = E;
   if (typeof module !== 'undefined') module.exports = E;
 })(typeof window !== 'undefined' ? window : globalThis);
