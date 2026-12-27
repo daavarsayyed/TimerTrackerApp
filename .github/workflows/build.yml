@@ -18,7 +18,13 @@ jobs:
         env: { SIGNING_KEY: '${{ secrets.SIGNING_KEY }}' }
         run: |
           if [ -n "$SIGNING_KEY" ]; then
-            printf '%s' "$SIGNING_KEY" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/key.p12"
+            # paste mein aayi khaali jagah ya chhupe hue nishaan hata do, sirf key ka hissa lo
+            K=$(printf '%s' "$SIGNING_KEY" | LC_ALL=C tr -d '[:space:]' | LC_ALL=C tr -c 'A-Za-z0-9+/=' '\n' | grep -o 'MII.*' | awk '{ if (length($0) > length(m)) m = $0 } END { print m }' || true)
+            echo "Key ki lambaai: ${#K}"
+            if ! printf '%s' "$K" | base64 -d > "$RUNNER_TEMP/key.p12" || ! keytool -list -keystore "$RUNNER_TEMP/key.p12" -storetype PKCS12 -storepass timertracker > /dev/null 2>&1; then
+              echo "::error::SIGNING_KEY adhoori ya ghalat hai. SIGNING_KEY.txt ka poora text dobara paste karo."
+              exit 1
+            fi
             export SIGNING_FILE="$RUNNER_TEMP/key.p12"
           else
             echo "::warning::SIGNING_KEY nahi hai: yeh APK chalegi, magar agla update iske oopar install nahi hoga."
