@@ -92,7 +92,7 @@
       <p class="left num" id="left">${left(n.at - now())} baaqi</p></div></section>
       <div class="wrap two"><div class="stk">
       ${issues.length ? `<button class="warn" style="margin:0;text-align:left" data-a="settings">${esc(issues[0].t)} Theek karne ke liye dabao.</button>` : ''}
-      ${g ? `<button class="gcard" data-a="tab" data-v="ginti"><div><div class="b" style="font-size:18px">Asr se pehle ki ginti</div><div class="gm num">${E.dateOf(g, tz()) === ds ? 'Aaj' : 'Kal'} ${ck(g)} par khud shuru, 1 se ${S.ginti.count}</div></div><span class="go">${ic('wave')}</span></button>` : ''}
+      ${g ? `<button class="gcard" data-a="tab" data-v="ginti"><div><div class="b" style="font-size:18px">${E.NAMES[E.gintiFor(S)]} se pehle ki ginti</div><div class="gm num">${E.dateOf(g, tz()) === ds ? 'Aaj' : 'Kal'} ${ck(g)} par khud shuru, 1 se ${S.ginti.count}</div></div><span class="go">${ic('wave')}</span></button>` : ''}
       <div class="g2"><div class="card end"><div class="sm mute">Sahar ka aakhri waqt</div><div class="t num">${ck(d2.saharEnd)}</div></div><div class="card end"><div class="sm mute">Fajr ka aakhri waqt</div><div class="t num">${ck(d2.sunrise)}</div></div></div>
       </div><div class="stk"><div class="card">${rows}</div><p class="sm mute num" style="padding:0 6px">${kal ? 'Kal, ' : ''}${dlabel(ds2)}. Asr ${S.madhhab === 'shafai' ? 'Shafai' : 'Hanafi'} hisaab se hai. ${S.madhhab === 'shafai' ? 'Hanafi' : 'Shafai'} waqt ${ck(S.madhhab === 'shafai' ? d2.asrHanafi : d2.asrShafai)}.</p></div></div></main>`;
   }
@@ -151,9 +151,9 @@
   function vGinti() {
     const g = S.ginti, run = G.state !== 'idle', n = G.n || 0, tot = run ? G.count : g.count, gt = nextGinti();
     const seg = Array.from({ length: tot }, (_, i) => { const a = (i + 0.18) / tot * 2 * Math.PI, b = (i + 0.82) / tot * 2 * Math.PI, X = (q) => (150 + 140 * Math.sin(q)).toFixed(1), Y = (q) => (150 - 140 * Math.cos(q)).toFixed(1); return `<path class="seg ${i < n ? 'f' : ''}" d="M${X(a)} ${Y(a)}A140 140 0 0 1 ${X(b)} ${Y(b)}"/>`; }).join('');
-    const msg = G.state === 'run' ? (n ? 'Dua padho' : 'Shuru ho rahi hai') : G.state === 'pause' ? 'Ruki hui hai' : gt ? (E.dateOf(gt, tz()) === td() ? 'aaj ' : 'kal ') + ck(gt) + ' par' : g.on ? 'Asr ki jamaat set karo' : 'Khud shuru hona band hai';
+    const msg = G.state === 'run' ? (n ? 'Dua padho' : 'Shuru ho rahi hai') : G.state === 'pause' ? 'Ruki hui hai' : gt ? (E.dateOf(gt, tz()) === td() ? 'aaj ' : 'kal ') + ck(gt) + ' par' : g.on ? E.NAMES[E.gintiFor(S)] + ' ki jamaat set karo' : 'Khud shuru hona band hai';
     const route = N ? (info.bt ? info.btName || 'Bluetooth' : g.route === 'bt' ? 'Bluetooth juda nahi' : 'Phone ka speaker') : 'Phone ka speaker';
-    return `<section class="gin ${G.state === 'run' ? 'run' : ''}">${scene('night')}<div class="in"><div class="hbar"><span class="b" style="font-size:19px;padding-left:6px">Asr se pehle ki ginti</span><button class="pill" data-a="gset" aria-label="Ginti ki settings">${ic('gear')}</button></div>
+    return `<section class="gin ${G.state === 'run' ? 'run' : ''}">${scene('night')}<div class="in"><div class="hbar"><span class="b" style="font-size:19px;padding-left:6px">${E.NAMES[E.gintiFor(S)]} se pehle ki ginti</span><button class="pill" data-a="gset" aria-label="Ginti ki settings">${ic('gear')}</button></div>
       <div class="big"><svg viewBox="0 0 300 300" aria-hidden="true"><circle class="breath" cx="150" cy="150" r="124"/>${seg}</svg><div class="v"><b class="num">${run ? n || 1 : tot}</b><span>${msg}</span></div></div>
       <div class="info"><span>Awaaz yahan aayegi</span><b>${esc(route)}</b></div>
       ${!run ? `<button class="btn p" data-a="gstart">Abhi shuru karo</button><button class="btn" style="margin-top:10px" data-a="gtest">3 number suna kar dekho</button>`
@@ -191,7 +191,7 @@
       <div class="set col"><span class="k">Sahar khatm hone se pehle</span>${seg('sahar', MINS([0, 15, 30, 60], 'Nahi'), S.sahar)}</div>
       ${row('Alarm suna kar dekho', '5 second baad bajega', 'Test', 'atest')}</div>
       <div class="gh">App</div><div class="card"><div class="set col first"><span class="k">Rang</span>${seg('theme', [['auto', 'Waqt ke saath'], ['light', 'Din'], ['dark', 'Raat']], S.theme)}</div>
-      ${row('Asr ki ginti', 'Waqt, gap aor awaaz', 'Kholo', 'gset')}
+      ${row('Awaaz wali ginti', 'Waqt, gap aor awaaz', 'Kholo', 'gset')}
       ${row('Doosre device par le jao', 'Sab kuchh ek file mein save hoga', 'Export', 'export')}${row('File se wapas lao', 'Is device ka data badal jaayega', 'Import', 'import')}</div></div></div></main>`;
   }
 
@@ -238,7 +238,7 @@
   const SH = {
     jamaat(o) {
       const ds = jDate(o), d = E.day(S, ds), at = E.ruleTime(S, ds, o.p, jRule(o)), m = E.minOf(at, tz()), end = E.endOf(S, ds, o.p), bad = at < d[o.p] || at >= end;
-      const g = o.p === 'asr' && S.ginti.on && S.ginti.anchor === 'jamaat';
+      const g = o.p === E.gintiFor(S) && S.ginti.on && S.ginti.anchor === 'jamaat';
       const sc = [['always', 'Aaj se hamesha'], ['today', 'Sirf aaj'], ['date', 'Khaas tareekh']]; if (o.p === 'zuhar') sc.push(['jumuah', 'Jumu\'ah']);
       return head((o.scope === 'jumuah' ? 'Jumu\'ah' : E.NAMES[o.p]) + ' ki jamaat') + `<div class="jt">${scene(o.p)}<div class="htime num">${E.clockMin(m)}<small>${E.ampm(m)}</small></div><div class="q">${[-5, -1, 1, 5].map((x) => `<button data-a="jadd" data-d="${x}" aria-label="${Math.abs(x)} minute ${x < 0 ? 'kam' : 'zyada'}">${x > 0 ? '+' : '−'}${Math.abs(x)}</button>`).join('')}</div><p class="num">${E.NAMES[o.p]} ka waqt ${ck(d[o.p])} se ${ck(end)} tak</p></div>
       ${bad ? '<div class="warn">Yeh waqt is namaaz ke waqt se baahar hai. Dekh lo ke sahi hai.</div>' : ''}
@@ -273,10 +273,11 @@
       return head('Apni jagah') + `<button class="btn p" data-a="gps">${ic('pin')}${o.busy ? 'Dhoond raha hai' : 'Meri location dhoondo'}</button><div class="fld" style="margin:14px 0 12px"><label for="cq">Ya sheher chuno</label><input id="cq" type="text" data-f="q" value="${esc(o.q || '')}" placeholder="Sheher ka naam"></div><div class="card" id="cl">${cityList(l)}</div>`;
     },
     ginti() {
-      const g = S.ginti, d = E.day(S, td()), sec1 = Math.round(g.count * (g.gap + 0.6));
+      const g = S.ginti, gp = E.gintiFor(S), d = E.day(S, td()), sec1 = Math.round(g.count * (g.gap + 0.6));
       return head('Ginti ki settings') + `<div class="card">
       <div class="set first"><span><span class="k">Roz khud shuru ho</span><br><span class="sm mute">App band ho tab bhi</span></span><button class="sw" role="switch" aria-checked="${g.on}" aria-label="Roz khud shuru ho" data-a="gv" data-k="on" data-x="${!g.on}"><i></i></button></div>
-      <div class="set col"><span class="k">Kis se pehle?</span><div class="seg2">${[['start', 'Asr ka waqt, ' + ck(d.asr)], ['jamaat', 'Asr ki jamaat' + (E.jamaat(S, td(), 'asr') ? ', ' + ck(E.jamaat(S, td(), 'asr')) : '')]].map(([v, t]) => `<button aria-pressed="${g.anchor === v}" data-a="gv" data-k="anchor" data-x="${v}">${t}</button>`).join('')}</div></div>
+      <div class="set col"><span class="k">Kis namaaz se pehle?</span><div class="seg2" style="grid-auto-columns:auto">${P.map((x) => `<button aria-pressed="${gp === x}" data-a="gv" data-k="p" data-x="${x}" style="font-size:14px">${E.NAMES[x]}</button>`).join('')}</div>
+      <div class="seg2">${[['start', E.NAMES[gp] + ' ka waqt, ' + ck(d[gp])], ['jamaat', E.NAMES[gp] + ' ki jamaat' + (E.jamaat(S, td(), gp) ? ', ' + ck(E.jamaat(S, td(), gp)) : '')]].map(([v, t]) => `<button aria-pressed="${g.anchor === v}" data-a="gv" data-k="anchor" data-x="${v}">${t}</button>`).join('')}</div></div>
       ${[['min', 'Kitne minute pehle', 1, 60], ['count', 'Kahan tak gine', 1, 200], ['gap', 'Har number ke baad khaamoshi (second)', 1, 60]].map(([k, t, a, b]) => `<div class="set col"><span class="k">${t}</span><div class="step"><button data-a="gst" data-k="${k}" data-d="-1" data-lo="${a}" data-hi="${b}" aria-label="Kam">−</button><input class="num" type="number" value="${g[k]}" data-g="${k}" data-lo="${a}" data-hi="${b}" aria-label="${t}"><button data-a="gst" data-k="${k}" data-d="1" data-lo="${a}" data-hi="${b}" aria-label="Zyada">+</button></div></div>`).join('')}
       <div class="set col"><span class="k">Awaaz kahan aaye</span><div class="seg2">${[['any', 'Bluetooth, warna phone'], ['bt', 'Sirf Bluetooth']].map(([v, t]) => `<button aria-pressed="${g.route === v}" data-a="gv" data-k="route" data-x="${v}">${t}</button>`).join('')}</div></div></div>
       <p class="sm mute num" style="padding:12px 6px">Poori ginti taqreeban ${Math.floor(sec1 / 60)} minute ${sec1 % 60} second chalegi. Call aane ya Bluetooth tootne par ruk jaayegi.</p>`;

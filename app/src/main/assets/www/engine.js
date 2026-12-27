@@ -157,9 +157,10 @@
   }
 
   // ---- ginti ----
+  const gintiFor = (S) => (NAMES[S.ginti.p] ? S.ginti.p : 'maghrib');
   function gintiAt(S, ds) {
     const d = day(S, ds), g = S.ginti; if (!d || !g.on) return null;
-    const a = g.anchor === 'jamaat' ? jamaat(S, ds, 'asr') : d.asr;
+    const p = gintiFor(S), a = g.anchor === 'jamaat' ? jamaat(S, ds, p) : d[p];
     return a ? a - g.min * MIN : null;
   }
 
@@ -195,7 +196,7 @@
       v: 1, ready: false, loc: null, madhhab: 'hanafi', method: 'auto', adj: {}, theme: 'auto',
       jamaat: { fajr: null, zuhar: null, asr: null, maghrib: null, ishaa: null, jumuah: null },
       alarms: { fajr: true, zuhar: true, asr: true, maghrib: true, ishaa: true }, alarmMode: 'sound', alarmDur: 40, pre: 0, sahar: 0,
-      ginti: { on: true, min: 10, anchor: 'start', gap: 5, count: 27, route: 'any' },
+      ginti: { on: true, p: 'maghrib', min: 10, anchor: 'start', gap: 5, count: 27, route: 'any' },
       nafil: [
         { id: 'tahajjud', name: 'Tahajjud', note: 'Raat ka aakhri tihaayi hissa', s: { b: 'lastthird', n: 0 }, e: { b: 'fajr', n: 0 }, remind: false },
         { id: 'ishraq', name: 'Ishraq', note: 'Tuloo ke 20 minute baad', s: { b: 'sunrise', n: 20 }, e: { b: 'quarter', n: 0 }, remind: false },
@@ -233,7 +234,7 @@
     return (Math.atan2(Math.sin(d), Math.cos(f) * Math.tan(k) - Math.sin(f) * Math.cos(d)) / R + 360) % 360;
   }
 
-  const E = { PRAYERS, NAMES, METHODS, BASES, MIN, dateOf, minOf, addDays, dow, wall, clock, clockMin, ampm, day, endOf, ruleFor, ruleTime, jamaat, setRule, nafil, gintiAt, agenda, defaults, section, editItems, progress, uid, dist, qibla, autoMethod };
+  const E = { PRAYERS, NAMES, METHODS, BASES, MIN, dateOf, minOf, addDays, dow, wall, clock, clockMin, ampm, day, endOf, ruleFor, ruleTime, jamaat, setRule, nafil, gintiFor, gintiAt, agenda, defaults, section, editItems, progress, uid, dist, qibla, autoMethod };
   root.Engine = E;
   if (typeof module !== 'undefined') module.exports = E;
 })(typeof window !== 'undefined' ? window : globalThis);

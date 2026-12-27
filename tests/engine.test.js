@@ -13,8 +13,10 @@ for (let i = 1; i < seq.length; i++) assert(seq[i] > seq[i - 1], 'tarteeb ' + i)
 const Sh = Object.assign({}, S, { madhhab: 'shafai' }), h = E.day(Sh, ds);
 assert.equal(h.asr, d.asrShafai); assert.equal(d.asr, d.asrHanafi); assert.equal(h.maghrib, d.maghrib);
 
-// ginti: Asr ke shuru waqt se 10 minute pehle, dono masaalik mein
-assert.equal(E.gintiAt(S, ds), d.asr - 600000); assert.equal(E.gintiAt(Sh, ds), h.asr - 600000);
+// ginti: Maghrib ke shuru waqt se 10 minute pehle
+assert.equal(E.gintiAt(S, ds), d.maghrib - 600000); assert.equal(E.gintiAt(Sh, ds), h.maghrib - 600000);
+const old1 = Object.assign({}, S, { ginti: Object.assign({}, S.ginti) }); delete old1.ginti.p; assert.equal(E.gintiAt(old1, ds), d.maghrib - 600000); // pehle version ka data
+S.ginti.p = 'asr'; assert.equal(E.gintiAt(S, ds), d.asr - 600000);
 
 // jamaat: sirf aaj, phir hamesha, phir Jumu'ah
 const w = (m) => E.wall(ds, m, I);

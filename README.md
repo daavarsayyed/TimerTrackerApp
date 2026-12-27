@@ -1,6 +1,6 @@
 # TimerTracker
 
-An Android app to track my daily roohani tasks: namaaz aor jamaat ke waqt, har namaaz ka apna section, nafil, aor Asr se pehle awaaz wali ginti.
+An Android app to track my daily roohani tasks: namaaz aor jamaat ke waqt, har namaaz ka apna section, nafil, aor Maghrib se pehle awaaz wali ginti.
 
 **APK:** is page ke "Releases" hisse se `TimerTracker.apk` download karo. Har tabdeeli par nayi APK khud banti hai.
 
