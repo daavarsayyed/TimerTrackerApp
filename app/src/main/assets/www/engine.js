@@ -172,9 +172,19 @@
     return d.fajr - t.n * MIN;
   }
 
+  // ---- wallpaper ke liye din ba din ke waqt ----
+  function wallData(S, now, n) {
+    const tz = S.loc.tz, first = addDays(dateOf(now, tz), -1), days = [];
+    for (let i = 0; i < n; i++) {
+      const ds = addDays(first, i), d = day(S, ds); if (!d) continue;
+      days.push({ t: [d.saharEnd, d.sunrise, d.sunset], s: PRAYERS.map((p) => d[p]), j: PRAYERS.map((p) => jamaat(S, ds, p) || 0), n: PRAYERS.map((p) => (p === 'zuhar' && dow(ds) === 5 && S.jamaat.jumuah ? "Jumu'ah" : NAMES[p])) });
+    }
+    return { tz, city: S.loc.name, pos: S.wall.pos, home: S.wall.home, days };
+  }
+
   // purane version ka data naye mein
   function adopt(o) {
-    const d = defaults(), s = Object.assign(d, o, { ginti: Object.assign({}, d.ginti, o.ginti), alarms: Object.assign({}, d.alarms, o.alarms), tahajjud: Object.assign({}, d.tahajjud, o.tahajjud) });
+    const d = defaults(), s = Object.assign(d, o, { ginti: Object.assign({}, d.ginti, o.ginti), alarms: Object.assign({}, d.alarms, o.alarms), tahajjud: Object.assign({}, d.tahajjud, o.tahajjud), wall: Object.assign({}, d.wall, o.wall) });
     if (o.ginti && o.ginti.show === undefined) s.ginti.show = true;
     delete s.ginti.p;
     return s;
@@ -213,6 +223,7 @@
       v: 1, ready: false, loc: null, madhhab: 'hanafi', method: 'auto', adj: {}, theme: 'auto',
       jamaat: { fajr: null, zuhar: null, asr: null, maghrib: null, ishaa: null, jumuah: null },
       alarms: { fajr: true, zuhar: true, asr: true, maghrib: true, ishaa: true }, alarmMode: 'sound', alarmDur: 40, pre: 0, sahar: 0,
+      wall: { pos: 2, home: 0 },
       tahajjud: { on: false, kind: 'fajr', n: 60, min: 270, math: 5, steps: 20, own: [] },
       ginti: { show: false, on: true, ps: ['fajr', 'maghrib'], min: 10, anchor: 'start', gap: 5, count: 27, route: 'any' },
       nafil: [
@@ -252,7 +263,7 @@
     return (Math.atan2(Math.sin(d), Math.cos(f) * Math.tan(k) - Math.sin(f) * Math.cos(d)) / R + 360) % 360;
   }
 
-  const E = { PRAYERS, NAMES, METHODS, BASES, MIN, dateOf, minOf, addDays, dow, wall, clock, clockMin, ampm, day, endOf, ruleFor, ruleTime, jamaat, setRule, nafil, gintiFor, gintiAt, tahajjudAt, adopt, agenda, defaults, section, editItems, progress, uid, dist, qibla, autoMethod };
+  const E = { PRAYERS, NAMES, METHODS, BASES, MIN, dateOf, minOf, addDays, dow, wall, clock, clockMin, ampm, day, endOf, ruleFor, ruleTime, jamaat, setRule, nafil, gintiFor, gintiAt, tahajjudAt, wallData, adopt, agenda, defaults, section, editItems, progress, uid, dist, qibla, autoMethod };
   root.Engine = E;
   if (typeof module !== 'undefined') module.exports = E;
 })(typeof window !== 'undefined' ? window : globalThis);

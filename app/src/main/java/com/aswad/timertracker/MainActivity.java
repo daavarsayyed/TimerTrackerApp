@@ -6,7 +6,9 @@ import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.WallpaperManager;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -273,6 +275,20 @@ public class MainActivity extends Activity implements PlayService.Ui {
         @JavascriptInterface public void setAgenda(String s) {
             try { Store.write(c(), Store.AGENDA, s); } catch (IOException e) { send("toast", "msg", "Alarm save nahi ho sake"); return; }
             Agenda.scheduleNext(c());
+        }
+
+        @JavascriptInterface public void setWall(String s) {
+            try { Store.write(c(), WallService.FILE, s); } catch (IOException e) { return; }
+            WallService.version++;
+        }
+
+        @JavascriptInterface public void wallpaper() {
+            h.post(() -> {
+                Intent i = new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, new ComponentName(MainActivity.this, WallService.class));
+                try { startActivity(i); } catch (ActivityNotFoundException | SecurityException e) {
+                    try { startActivity(new Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)); } catch (ActivityNotFoundException | SecurityException x) { send("toast", "msg", "Is device mein live wallpaper ka option nahi mila"); }
+                }
+            });
         }
 
         @JavascriptInterface public String info() {

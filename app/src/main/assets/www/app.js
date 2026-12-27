@@ -29,7 +29,7 @@
   }
   function schedule() {
     if (!S.ready || !S.loc) return;
-    if (N) N.setAgenda(JSON.stringify(E.agenda(S, Date.now(), 91)));
+    if (N) { N.setAgenda(JSON.stringify(E.agenda(S, Date.now(), 91))); N.setWall(JSON.stringify(E.wallData(S, Date.now(), 92))); }
     refreshInfo();
   }
   function refreshInfo() { if (N) { try { info = JSON.parse(N.info()); } catch (e) { info = {}; } } }
@@ -182,6 +182,7 @@
   }
   const seg = (key, opts, val) => `<div class="seg2">${opts.map(([v, t]) => `<button aria-pressed="${String(v) === String(val)}" data-a="setv" data-k="${key}" data-x="${v}">${t}</button>`).join('')}</div>`;
   const row = (k, sub, val, act, x) => `<button class="set" data-a="${act}" ${x || ''}><span><span class="k">${k}</span>${sub ? `<br><span class="sm mute">${sub}</span>` : ''}</span><span class="val">${val}</span></button>`;
+  const wseg = (k, l) => `<div class="seg2">${l.map(([v, t]) => `<button aria-pressed="${S.wall[k] === v}" data-a="wv" data-k="${k}" data-x="${v}">${t}</button>`).join('')}</div>`;
   const MINS = (a, z) => a.map((m) => [m, m ? m + ' min' : z]);
   function vSettings() {
     const pb = problems(), am = E.autoMethod(tz());
@@ -198,6 +199,10 @@
       <div class="set col"><span class="k">Jamaat se pehle yaad dihaani</span>${seg('pre', MINS([0, 5, 10, 15], 'Nahi'), S.pre)}</div>
       <div class="set col"><span class="k">Sahar khatm hone se pehle</span>${seg('sahar', MINS([0, 15, 30, 60], 'Nahi'), S.sahar)}</div>
       ${row('Alarm suna kar dekho', '5 second baad bajega', 'Test', 'atest')}</div>
+      <div class="gh">Lock screen wallpaper</div><div class="card">
+      ${row('Pehli screen ko wallpaper banaao', 'Waqt, jamaat aor aasmaan khud badalte rahenge', 'Lagaao', 'wall').replace('class="set"', 'class="set first"')}
+      <div class="set col"><span class="k">Waqt screen par kahan dikhen</span>${wseg('pos', [[0, 'Oopar'], [1, 'Beech'], [2, 'Neeche']])}<span class="sm mute">Ghadi ya notification ke neeche chhup jaayen to jagah badal lo.</span></div>
+      <div class="set col"><span class="k">Home screen par</span>${wseg('home', [[0, 'Sirf aasmaan'], [1, 'Waqt bhi']])}</div></div>
       <div class="gh">App</div><div class="card"><div class="set col first"><span class="k">Rang</span>${seg('theme', [['auto', 'Waqt ke saath'], ['light', 'Din'], ['dark', 'Raat']], S.theme)}</div>
       <div class="set"><span><span class="k">Awaaz wali ginti</span><br><span class="sm mute">Namaaz se pehle 1 se 27 tak ginne wala feature</span></span><button class="sw" role="switch" aria-checked="${S.ginti.show}" aria-label="Awaaz wali ginti ka feature" data-a="gshow"><i></i></button></div>${S.ginti.show ? row('Ginti ki settings', 'Kin namaazon se pehle, gap aor awaaz', 'Kholo', 'gset') : ''}
       ${row('Doosre device par le jao', 'Sab kuchh ek file mein save hoga', 'Export', 'export')}${row('File se wapas lao', 'Is device ka data badal jaayega', 'Import', 'import')}</div></div></div></main>`;
@@ -382,6 +387,7 @@
     ttest: () => { const T = S.tahajjud; if (N) { N.testTahajjud(JSON.stringify({ type: 'tahajjud', text: ck(now()), math: T.math, steps: T.steps, own: T.own, end: now() + 3600000 })); toast('5 second mein bajega. Poora hal karne par hi band hoga.'); } else toast('Yeh sirf Android app mein chalta hai'); },
     gset: () => openSheet({ t: 'ginti' }), gv: (d) => { S.ginti[d.k] = d.k === 'on' ? d.x === 'true' : d.x; gch(); }, gst: (d) => { S.ginti[d.k] = clamp(S.ginti[d.k] + +d.d, +d.lo, +d.hi); gch(); },
     gstart: () => gstart(S.ginti.count, S.ginti.gap), gtest: () => gstart(3, S.ginti.gap), gctl: (d) => gctl(d.c),
+    wall: () => { if (N) N.wallpaper(); else toast('Yeh sirf Android app mein chalta hai'); }, wv: (d) => { S.wall[d.k] = +d.x; save(true); render(); },
     atest: () => { if (N) { N.testAlarm(S.alarmMode); toast('5 second mein bajega. Phone lock karke bhi dekho.'); } },
     export: () => { if (N) N.exportData(JSON.stringify(S)); }, import: () => { if (N) N.importData(); }
   };
