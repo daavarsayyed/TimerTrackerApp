@@ -1,0 +1,32 @@
+name: APK banao
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Waqt ke hisaab ka test
+        run: node tests/engine.test.js
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: APK build
+        env: { SIGNING_KEY: '${{ secrets.SIGNING_KEY }}' }
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            printf '%s' "$SIGNING_KEY" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/key.p12"
+            export SIGNING_FILE="$RUNNER_TEMP/key.p12"
+          else
+            echo "::warning::SIGNING_KEY nahi hai: yeh APK chalegi, magar agla update iske oopar install nahi hoga."
+          fi
+          gradle --no-daemon assembleRelease
+      - run: cp app/build/outputs/apk/release/app-release.apk TimerTracker.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: TimerTracker, path: TimerTracker.apk }
+      - name: Releases mein daalo
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "v1.0.${{ github.run_number }}" TimerTracker.apk --target "${{ github.sha }}" --title "TimerTracker 1.0.${{ github.run_number }}" --notes "TimerTracker.apk download karke install karo."

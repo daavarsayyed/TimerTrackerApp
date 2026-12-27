@@ -1,0 +1,390 @@
+package com.aswad.timertracker;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ServiceInfo;
+import android.graphics.drawable.Icon;
+import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
+import android.media.AudioFocusRequest;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
+import android.media.MediaMetadata;
+import android.media.MediaPlayer;
+import android.media.RingtoneManager;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import java.io.IOException;
+
+/** Jamaat ka alarm aor awaaz wali ginti. App band ho tab bhi chalta hai. */
+public class PlayService extends Service {
+    interface Ui { void ginti(String state, int n, int count, String msg); }
+
+    static volatile Ui ui;
+    static volatile boolean alarmOn;
+    static volatile String state = "idle";
+    static volatile int num, count;
+
+    private static final int ID = 1;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private AudioManager am;
+    private PowerManager.WakeLock wake;
+
+    // ginti
+    private Player player;
+    private MediaSession session;
+    private AudioFocusRequest focus;
+    private boolean noisyOn, btOnly;
+    private final BroadcastReceiver noisy = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { pause("Bluetooth toot gaya, ginti ruk gayi"); }
+    };
+
+    // alarm
+    private MediaPlayer ring;
+    private Vibrator vib;
+    private String title = "", text = "", prayer = "";
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        Notes.channels(this);
+        am = getSystemService(AudioManager.class);
+        vib = getSystemService(Vibrator.class);
+        wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "timertracker:play");
+        wake.setReferenceCounted(false);
+    }
+
+    private void foreground(Notification n) {
+        if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        else startForeground(ID, n);
+    }
+
+    static AudioDeviceInfo bluetooth(AudioManager am) {
+        for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            int t = d.getType();
+            if (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == 23 || t == 26 || t == 27) return d; // hearing aid, BLE headset, BLE speaker
+        }
+        return null;
+    }
+
+    @Override
+    public int onStartCommand(Intent i, int flags, int id) {
+        String a = i == null || i.getAction() == null ? "" : i.getAction();
+        switch (a) {
+            case "ginti":
+                if (alarmOn) { foreground(alarmNote(false)); break; }
+                startGinti(i);
+                break;
+            case "alarm":
+                startAlarm(i);
+                break;
+            case "pause": pause(null); break;
+            case "resume": resume(false); break;
+            case "repeat": resume(true); break;
+            case "stop": stopGinti(null); break;
+            case "alarmstop": stopAlarm(false); break;
+            default:
+        }
+        if (player == null && !alarmOn) quit();
+        return START_NOT_STICKY;
+    }
+
+    private void quit() {
+        if (wake.isHeld()) wake.release();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+    }
+
+    // ================= ginti =================
+
+    private final class Player extends Thread {
+        final int n, gap;
+        final long onset;
+        volatile boolean playing = true, dead;
+        volatile Timeline line;
+        AudioTrack track;
+        long base, written, drain; // is flush ke baad kahan se shuru kiya, kahan tak likha
+
+        Player(int n, int gap, long onset) { super("ginti"); this.n = n; this.gap = gap; this.onset = onset; }
+
+        synchronized long pos() {
+            if (track == null) return 0;
+            return Math.min(written, base + (track.getPlaybackHeadPosition() & 0xffffffffL));
+        }
+
+        synchronized void hold() {
+            playing = false;
+            if (track == null) return;
+            track.pause();
+            base = pos();
+            track.flush();
+            written = base;
+            drain = 0;
+        }
+
+        synchronized void go(boolean again) {
+            if (line != null) { base = again ? line.repeatAt(base) : line.resumeAt(base); written = base; }
+            playing = true;
+            if (track != null) track.play();
+            notifyAll();
+        }
+
+        synchronized void kill() { dead = true; playing = false; if (track != null) track.pause(); notifyAll(); interrupt(); }
+
+        @Override
+        public void run() {
+            try {
+                Voice.Clips c = Voice.load(PlayService.this, n);
+                long lead = Math.max(400, Math.min(3000, onset - System.currentTimeMillis()));
+                Timeline t = new Timeline(c.pcm, c.rate, gap, lead * c.rate / 1000);
+                int min = AudioTrack.getMinBufferSize(c.rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                AudioTrack k = new AudioTrack.Builder()
+                    .setAudioAttributes(attrs())
+                    .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(c.rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setBufferSizeInBytes(Math.max(min * 2, c.rate)) // aadha second
+                    .setTransferMode(AudioTrack.MODE_STREAM).build();
+                AudioDeviceInfo bt = bluetooth(am);
+                if (bt != null) k.setPreferredDevice(bt);
+                synchronized (this) { track = k; line = t; if (playing) k.play(); }
+                short[] buf = new short[c.rate / 20];
+                while (!dead) {
+                    boolean full;
+                    synchronized (this) {
+                        while (!playing && !dead) wait();
+                        if (dead) break;
+                        if (written >= t.total) {
+                            long now = SystemClock.elapsedRealtime();
+                            if (drain == 0) drain = now + (t.total - pos()) * 1000 / c.rate + 500;
+                            if (pos() >= t.total - buf.length || now > drain) break;
+                            full = true;
+                        }
+                        else {
+                            int len = (int) Math.min(buf.length, t.total - written);
+                            t.fill(written, buf, len);
+                            int w = k.write(buf, 0, len, AudioTrack.WRITE_NON_BLOCKING);
+                            if (w < 0) throw new IOException("awaaz ruk gayi " + w);
+                            written += w;
+                            full = w < len;
+                        }
+                    }
+                    if (full) Thread.sleep(20);
+                }
+                if (!dead) h.post(() -> { if (player == this) stopGinti("Ginti mukammal"); });
+            } catch (InterruptedException e) {
+                // band kar diya gaya
+            } catch (IOException | RuntimeException e) {
+                h.post(() -> { if (player == this) { stopGinti("Ginti ki awaaz nahi chal saki"); Notes.reminder(PlayService.this, "Ginti nahi chal saki", "App khol kar Settings mein awaaz tayyar karo."); } });
+            } finally {
+                synchronized (this) { if (track != null) { track.release(); track = null; } }
+            }
+        }
+    }
+
+    private static AudioAttributes attrs() {
+        return new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+    }
+
+    private void startGinti(Intent i) {
+        if (player != null) endPlayer();
+        count = Math.max(1, i.getIntExtra("count", 27));
+        num = 0;
+        btOnly = "bt".equals(i.getStringExtra("route"));
+        foreground(gintiNote("Shuru ho rahi hai", true));
+        if (btOnly && bluetooth(am) == null) {
+            Notes.reminder(this, "Ginti shuru nahi hui", "Bluetooth juda nahi hai. App khol kar shuru kar sakte ho.");
+            say("idle", "Bluetooth juda nahi hai");
+            return;
+        }
+        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attrs())
+            .setOnAudioFocusChangeListener(f -> { if (f == AudioManager.AUDIOFOCUS_LOSS || f == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause("Doosri awaaz ki wajeh se ginti ruk gayi"); }, h).build();
+        if (am.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            Notes.reminder(this, "Ginti shuru nahi hui", "Call ya doosri awaaz chal rahi hai. App khol kar shuru kar sakte ho.");
+            say("idle", "Call ya doosri awaaz chal rahi hai");
+            return;
+        }
+        int gap = Math.max(1, i.getIntExtra("gap", 5));
+        wake.acquire(count * (gap + 3) * 1000L + 60_000);
+        session = new MediaSession(this, "ginti");
+        session.setCallback(new MediaSession.Callback() {
+            @Override public void onPlay() { resume(false); }
+            @Override public void onPause() { pause(null); }
+            @Override public void onStop() { stopGinti(null); if (!alarmOn) quit(); }
+        }, h);
+        session.setActive(true);
+        registerReceiver(noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        noisyOn = true;
+        player = new Player(count, gap, i.getLongExtra("onset", 0));
+        say("run", am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0 ? "Media volume band hai, usay badhaao" : null);
+        update();
+        player.start();
+        h.post(tick);
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            Player p = player;
+            if (p == null) return;
+            Timeline t = p.line;
+            if (t != null && p.playing) {
+                int n = t.numberAt(p.pos());
+                if (n != num) { num = n; say("run", null); update(); }
+            }
+            h.postDelayed(this, 100);
+        }
+    };
+
+    private final Runnable giveUp = () -> { stopGinti(null); if (!alarmOn) quit(); };
+
+    private void pause(String msg) {
+        if (player == null || !player.playing) return;
+        player.hold();
+        say("pause", msg);
+        update();
+        h.postDelayed(giveUp, 15 * 60_000);
+    }
+
+    private void resume(boolean again) {
+        if (player == null || player.playing) return;
+        if (btOnly && bluetooth(am) == null) { say("pause", "Bluetooth juda nahi hai"); return; }
+        if (am.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { say("pause", "Call ya doosri awaaz chal rahi hai"); return; }
+        h.removeCallbacks(giveUp);
+        wake.acquire(count * 63_000L);
+        player.go(again);
+        say("run", null);
+        update();
+    }
+
+    private void endPlayer() {
+        h.removeCallbacks(tick);
+        h.removeCallbacks(giveUp);
+        if (player != null) { player.kill(); player = null; }
+        if (noisyOn) { unregisterReceiver(noisy); noisyOn = false; }
+        if (focus != null) { am.abandonAudioFocusRequest(focus); focus = null; }
+        if (session != null) { session.setActive(false); session.release(); session = null; }
+    }
+
+    private void stopGinti(String msg) {
+        boolean was = player != null;
+        endPlayer();
+        num = 0;
+        if (was || msg != null) say("idle", msg);
+        if (was && !alarmOn) quit();
+    }
+
+    private void say(String s, String msg) {
+        state = s;
+        Ui u = ui;
+        if (u != null) u.ginti(s, num, count, msg);
+    }
+
+    private void update() {
+        if (session == null || player == null) return;
+        boolean on = player.playing;
+        session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP)
+            .setState(on ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, on ? 1f : 0f).build());
+        session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Ginti " + num + " / " + count).putString(MediaMetadata.METADATA_KEY_ARTIST, on ? "Dua padho" : "Ruki hui hai").build());
+        getSystemService(NotificationManager.class).notify(ID, gintiNote(on ? "Dua padho" : "Ruki hui hai", on));
+    }
+
+    private PendingIntent act(String a) {
+        return PendingIntent.getService(this, a.hashCode(), new Intent(this, PlayService.class).setAction(a), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private Notification.Action button(int icon, String t, String a) { return new Notification.Action.Builder(Icon.createWithResource(this, icon), t, act(a)).build(); }
+
+    private Notification gintiNote(String t, boolean on) {
+        Notification.MediaStyle st = new Notification.MediaStyle().setShowActionsInCompactView(0, 1);
+        if (session != null) st.setMediaSession(session.getSessionToken());
+        return Notes.base(this, Notes.GINTI, "Ginti " + num + " / " + count, t).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_TRANSPORT).setContentIntent(Notes.open(this, "ginti", ""))
+            .addAction(on ? button(android.R.drawable.ic_media_pause, "Ruko", "pause") : button(android.R.drawable.ic_media_play, "Aage", "resume"))
+            .addAction(button(android.R.drawable.ic_menu_close_clear_cancel, "Band karo", "stop")).setStyle(st).build();
+    }
+
+    // ================= jamaat ka alarm =================
+
+    private final Runnable alarmEnd = () -> { stopAlarm(true); if (player == null) quit(); };
+
+    private Notification alarmNote(boolean loud) {
+        Intent f = new Intent(this, AlarmActivity.class).putExtra("title", title).putExtra("text", text).putExtra("p", prayer).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent full = PendingIntent.getActivity(this, 3, f, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Notes.base(this, Notes.ALARM, title + " ki jamaat ka waqt", text).setOngoing(true).setCategory(Notification.CATEGORY_ALARM).setContentIntent(full)
+            .addAction(button(android.R.drawable.ic_menu_close_clear_cancel, "Alarm band karo", "alarmstop"));
+        if (loud) b.setFullScreenIntent(full, true);
+        return b.build();
+    }
+
+    private void startAlarm(Intent i) {
+        if (player != null) { endPlayer(); num = 0; say("idle", null); }
+        silence();
+        title = i.getStringExtra("title");
+        text = i.getStringExtra("text");
+        prayer = i.getStringExtra("p");
+        alarmOn = true;
+        foreground(alarmNote(true));
+        int dur = Math.max(5, i.getIntExtra("dur", 40));
+        wake.acquire(dur * 1000L + 10_000);
+        AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+        if (!"vibrate".equals(i.getStringExtra("mode"))) {
+            int[] types = {RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE, RingtoneManager.TYPE_NOTIFICATION};
+            for (int t : types) {
+                Uri u = RingtoneManager.getActualDefaultRingtoneUri(this, t);
+                if (u == null) continue;
+                MediaPlayer m = new MediaPlayer();
+                try {
+                    m.setAudioAttributes(aa);
+                    m.setDataSource(this, u);
+                    m.setLooping(true);
+                    m.prepare();
+                    m.start();
+                    ring = m;
+                    break;
+                } catch (IOException | RuntimeException e) {
+                    m.release();
+                }
+            }
+        }
+        if (vib != null && vib.hasVibrator()) vib.vibrate(VibrationEffect.createWaveform(new long[] {0, 700, 500, 700, 1300}, 0), aa);
+        h.postDelayed(alarmEnd, dur * 1000L);
+    }
+
+    private void silence() {
+        h.removeCallbacks(alarmEnd);
+        if (ring != null) { ring.release(); ring = null; }
+        if (vib != null) vib.cancel();
+    }
+
+    private void stopAlarm(boolean missed) {
+        if (!alarmOn) return;
+        silence();
+        alarmOn = false;
+        if (missed) Notes.reminder(this, title + " ki jamaat", "Waqt " + text + " tha");
+    }
+
+    @Override
+    public void onDestroy() {
+        endPlayer();
+        silence();
+        alarmOn = false;
+        if (!"idle".equals(state)) { num = 0; say("idle", null); }
+        if (wake.isHeld()) wake.release();
+        super.onDestroy();
+    }
+}
