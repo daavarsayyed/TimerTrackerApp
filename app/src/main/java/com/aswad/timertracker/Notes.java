@@ -15,15 +15,15 @@ final class Notes {
 
     static void channels(Context c) {
         NotificationManager m = c.getSystemService(NotificationManager.class);
-        NotificationChannel a = new NotificationChannel(ALARM, "Jamaat ka alarm", NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel a = new NotificationChannel(ALARM, "Jamaat alarm", NotificationManager.IMPORTANCE_HIGH);
         a.setSound(null, null);
         a.enableVibration(false);
         a.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        NotificationChannel g = new NotificationChannel(GINTI, "Awaaz wali ginti", NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel g = new NotificationChannel(GINTI, "Voice counter", NotificationManager.IMPORTANCE_LOW);
         g.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         m.createNotificationChannel(a);
         m.createNotificationChannel(g);
-        m.createNotificationChannel(new NotificationChannel(NOTE, "Yaad dihaani", NotificationManager.IMPORTANCE_HIGH));
+        m.createNotificationChannel(new NotificationChannel(NOTE, "Reminders", NotificationManager.IMPORTANCE_HIGH));
     }
 
     static PendingIntent open(Context c, String view, String p) {

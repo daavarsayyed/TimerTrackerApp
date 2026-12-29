@@ -63,7 +63,7 @@ public class TahajjudActivity extends Activity implements SensorEventListener {
         h.postDelayed(() -> {
             if (ready || isFinishing()) return;
             Button x = new Button(this);
-            x.setText("Alarm band karo");
+            x.setText("Stop alarm");
             x.setOnClickListener(v -> { stopAlarm(); finish(); });
             setContentView(x);
         }, 10_000);

@@ -85,11 +85,11 @@ public class AlarmActivity extends Activity {
         l.setPadding(dp(28), dp(72), dp(28), dp(52));
         View gap = new View(this), gap2 = new View(this);
         l.addView(gap, new LinearLayout.LayoutParams(1, 0, 1));
-        l.addView(label("Jamaat ka waqt ho gaya", 19, "sans-serif-medium", 0xF2));
+        l.addView(label("It is time for jamaat", 19, "sans-serif-medium", 0xF2));
         l.addView(label(i.getStringExtra("title"), 52, "sans-serif-light", 0xFF));
         l.addView(label(i.getStringExtra("text"), 104, "sans-serif-thin", 0xFF));
         l.addView(gap2, new LinearLayout.LayoutParams(1, 0, 2));
-        Button stop = button("Alarm band karo", 0xFFF1C983, 0xFF1B1404, 84), open = button("Section kholo", 0x33FFFFFF, 0xFFFFFFFF, 60);
+        Button stop = button("Stop alarm", 0xFFF1C983, 0xFF1B1404, 84), open = button("Open section", 0x33FFFFFF, 0xFFFFFFFF, 60);
         stop.setOnClickListener(v -> { stopAlarm(); finish(); });
         open.setOnClickListener(v -> {
             stopAlarm();

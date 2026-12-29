@@ -43,7 +43,9 @@ S.ginti.anchor = 'jamaat'; S.ginti.ps = ['asr']; assert.equal(c(E.gintiAt(S, ds,
 // agenda: har din ek hi ginti, har jamaat ka ek hi alarm
 S.tahajjud.on = true; const now = w(240), ag = E.agenda(S, now, 91), by = {};
 ag.forEach((e) => { assert(e.at > now); if (e.type !== 'note') { const k = E.dateOf(e.at, I) + e.type + (e.p || '') + (e.type === 'ginti' ? E.minOf(e.at, I) < 720 : ''); assert(!by[k], 'do baar ' + k); by[k] = 1; } });
-assert.equal(ag.filter((e) => e.type === 'ginti').length, 180); assert.equal(ag.filter((e) => e.type === 'tahajjud').length, 90); console.log('agenda', ag.length, 'KB', Math.round(JSON.stringify(ag).length / 1024));
+assert.equal(ag.filter((e) => e.type === 'ginti').length, 180); assert.equal(ag.filter((e) => e.type === 'tahajjud').length, 90); { const g = ag.find((e) => e.type === 'ginti'); assert.equal(g.onset - g.at, 19000); assert.equal(g.remind, 18); }
+{ const o = E.adopt({ nafil: [{ id: 'ishraq', name: 'Ishraq', note: 'Tuloo ke 20 minute baad' }], tpl: { fajr: [{ name: '2 Sunnat' }, { name: 'Mera apna naam' }], zuhar: [], asr: [], maghrib: [], ishaa: [] } }); assert.equal(o.nafil[0].note, '20 minutes after sunrise'); assert.equal(o.tpl.fajr[0].name + o.tpl.fajr[1].name, '2 SunnahMera apna naam'); }
+console.log('agenda', ag.length, 'KB', Math.round(JSON.stringify(ag).length / 1024));
 
 // purana record nahi badalta
 const sec = E.section(S, ds, 'fajr', true); sec.c[sec.items[0].id] = 27; const old = JSON.stringify(S.days[ds]);

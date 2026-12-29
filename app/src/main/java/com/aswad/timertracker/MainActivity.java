@@ -14,6 +14,10 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.location.Address;
 import android.location.Geocoder;
 import android.location.Location;
@@ -27,6 +31,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
@@ -113,7 +118,7 @@ public class MainActivity extends Activity implements PlayService.Ui {
         h.post(() -> { if (ready) web.evaluateJavascript(js, null); });
     }
 
-    @Override public void ginti(String state, int n, int count, String msg) { send("ginti", "state", state, "n", n, "count", count, "msg", msg == null ? JSONObject.NULL : msg); }
+    @Override public void ginti(String state, int n, int count, String msg) { send("ginti", "state", state, "n", n, "count", count, "remind", PlayService.reminding, "msg", msg == null ? JSONObject.NULL : msg); }
 
     private void go(Intent i) {
         String v = i == null ? null : i.getStringExtra("view");
@@ -129,11 +134,14 @@ public class MainActivity extends Activity implements PlayService.Ui {
     protected void onResume() {
         super.onResume();
         PlayService.ui = this;
+        SensorManager sm = getSystemService(SensorManager.class);
+        Sensor acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (acc != null) sm.registerListener(tilt, acc, SensorManager.SENSOR_DELAY_UI, h);
         if (PlayService.alarmOn && PlayService.hard) { startActivity(new Intent(this, TahajjudActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
         if (ready) { send("resume"); ginti(PlayService.state, PlayService.num, PlayService.count, null); }
     }
 
-    @Override protected void onPause() { super.onPause(); if (PlayService.ui == this) PlayService.ui = null; }
+    @Override protected void onPause() { super.onPause(); getSystemService(SensorManager.class).unregisterListener(tilt); if (PlayService.ui == this) PlayService.ui = null; }
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
 
     @SuppressWarnings("deprecation")
@@ -141,6 +149,26 @@ public class MainActivity extends Activity implements PlayService.Ui {
     public void onBackPressed() {
         web.evaluateJavascript("window.onBack?onBack():false", r -> { if (!"true".equals(r)) moveTaskToBack(true); });
     }
+
+    // ================= 3D: device tircha karne par manzar sarakta hai =================
+
+    private float ax, ay, sentX = 99, sentY = 99;
+    private long tiltAt;
+    private final SensorEventListener tilt = new SensorEventListener() {
+        @Override public void onSensorChanged(SensorEvent e) {
+            float x = e.values[0], y = e.values[1], z = e.values[2];
+            float a = (float) Math.toDegrees(Math.atan2(x, Math.sqrt(y * y + z * z))), b = (float) Math.toDegrees(Math.atan2(y, z));
+            ax += (a - ax) * 0.25f;
+            ay += (b - ay) * 0.25f;
+            long now = SystemClock.uptimeMillis();
+            if (!ready || now - tiltAt < 60 || Math.abs(ax - sentX) + Math.abs(ay - sentY) < 0.7f) return;
+            tiltAt = now;
+            sentX = ax;
+            sentY = ay;
+            web.evaluateJavascript("window.onTilt&&(window.TILT=1,onTilt(" + Math.round(ax * 10) / 10f + "," + Math.round(ay * 10) / 10f + "))", null);
+        }
+        @Override public void onAccuracyChanged(Sensor s, int a) {}
+    };
 
     private void open(Intent i) {
         try { startActivity(i); } catch (ActivityNotFoundException | SecurityException e) {
@@ -152,7 +180,7 @@ public class MainActivity extends Activity implements PlayService.Ui {
         Voice.prepare(this, voiceMax, ok -> {
             send("info");
             if (!ok && loud) {
-                send("toast", "msg", "Google ki awaaz (English) install karo, phir wapas aao");
+                send("toast", "msg", "Install the Google English voice, then come back");
                 open(new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA));
             }
         });
@@ -243,14 +271,14 @@ public class MainActivity extends Activity implements PlayService.Ui {
                     if (o == null) throw new IOException();
                     o.write(exportText.getBytes(StandardCharsets.UTF_8));
                 }
-                send("toast", "msg", "File save ho gayi");
+                send("toast", "msg", "File saved");
             } else if (code == IMPORT) {
                 try (InputStream in = getContentResolver().openInputStream(i.getData())) {
                     if (in == null) throw new IOException();
                     send("import", "data", new String(Store.bytes(in, 8 << 20), StandardCharsets.UTF_8));
                 }
             }
-        } catch (IOException | RuntimeException e) { send("toast", "msg", "File nahi khul saki"); }
+        } catch (IOException | RuntimeException e) { send("toast", "msg", "Could not open the file"); }
     }
 
     // ================= JavaScript yahan se Android ko bulaata hai =================
@@ -273,7 +301,7 @@ public class MainActivity extends Activity implements PlayService.Ui {
         @JavascriptInterface public void saveState(String s) throws IOException { Store.write(c(), Store.STATE, s); }
 
         @JavascriptInterface public void setAgenda(String s) {
-            try { Store.write(c(), Store.AGENDA, s); } catch (IOException e) { send("toast", "msg", "Alarm save nahi ho sake"); return; }
+            try { Store.write(c(), Store.AGENDA, s); } catch (IOException e) { send("toast", "msg", "Could not save the alarms"); return; }
             Agenda.scheduleNext(c());
         }
 
@@ -286,7 +314,7 @@ public class MainActivity extends Activity implements PlayService.Ui {
             h.post(() -> {
                 Intent i = new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, new ComponentName(MainActivity.this, WallService.class));
                 try { startActivity(i); } catch (ActivityNotFoundException | SecurityException e) {
-                    try { startActivity(new Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)); } catch (ActivityNotFoundException | SecurityException x) { send("toast", "msg", "Is device mein live wallpaper ka option nahi mila"); }
+                    try { startActivity(new Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)); } catch (ActivityNotFoundException | SecurityException x) { send("toast", "msg", "Live wallpapers are not available on this device"); }
                 }
             });
         }
@@ -320,7 +348,7 @@ public class MainActivity extends Activity implements PlayService.Ui {
                     case "exact": if (Build.VERSION.SDK_INT >= 31) open(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, me)); break;
                     case "full": if (Build.VERSION.SDK_INT >= 34) open(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, me)); break;
                     case "battery": openBattery(me); break;
-                    case "voice": send("toast", "msg", "Awaaz tayyar ho rahi hai"); voice(true); break;
+                    case "voice": send("toast", "msg", "Preparing the voice"); voice(true); break;
                     default:
                 }
             });
@@ -331,10 +359,12 @@ public class MainActivity extends Activity implements PlayService.Ui {
 
         @JavascriptInterface public void prepareVoice(int max) { h.post(() -> { voiceMax = Math.max(27, Math.min(200, max)); voice(false); }); }
 
-        @JavascriptInterface public void ginti(int count, int gap, String route) {
+        @JavascriptInterface public void ginti(int count, int gap, String route) { gintiRemind(count, gap, route, 0, "en"); }
+
+        @JavascriptInterface public void gintiRemind(int count, int gap, String route, int remind, String lang) {
             h.post(() -> Voice.prepare(MainActivity.this, Math.max(count, 27), ok -> {
-                if (!ok) { send("toast", "msg", "Awaaz abhi tayyar nahi hui, thodi der mein dobara koshish karo"); return; }
-                startForegroundService(new Intent(MainActivity.this, PlayService.class).setAction("ginti").putExtra("count", count).putExtra("gap", gap).putExtra("route", route));
+                if (!ok) { send("toast", "msg", "The voice is not ready yet. Please try again in a moment."); return; }
+                startForegroundService(new Intent(MainActivity.this, PlayService.class).setAction("ginti").putExtra("remind", remind).putExtra("lang", lang).putExtra("onset", remind > 0 ? System.currentTimeMillis() + remind * 1000L + 800 : 0).putExtra("count", count).putExtra("gap", gap).putExtra("route", route));
             }));
         }
 
@@ -380,7 +410,7 @@ public class MainActivity extends Activity implements PlayService.Ui {
         @JavascriptInterface public void importData() { h.post(() -> pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), IMPORT)); }
 
         private void pick(Intent i, int code) {
-            try { startActivityForResult(i.addCategory(Intent.CATEGORY_OPENABLE), code); } catch (ActivityNotFoundException e) { send("toast", "msg", "File app nahi mili"); }
+            try { startActivityForResult(i.addCategory(Intent.CATEGORY_OPENABLE), code); } catch (ActivityNotFoundException e) { send("toast", "msg", "No file app found"); }
         }
     }
 }

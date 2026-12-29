@@ -42,6 +42,7 @@ public class PlayService extends Service {
     static volatile boolean alarmOn;
     static volatile String state = "idle";
     static volatile int num, count;
+    static volatile boolean reminding;
 
     /** Tahajjud: alarm ka data, aakhri baar kab chhua, aor qadam ginte waqt vibration band. */
     static volatile String tahajjud = "{}";
@@ -61,7 +62,7 @@ public class PlayService extends Service {
     private AudioFocusRequest focus;
     private boolean noisyOn, btOnly;
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { pause("Bluetooth toot gaya, ginti ruk gayi"); }
+        @Override public void onReceive(Context c, Intent i) { pause("Bluetooth disconnected. Counter paused."); }
     };
 
     // alarm
@@ -128,12 +129,14 @@ public class PlayService extends Service {
     private final class Player extends Thread {
         final int n, gap;
         final long onset;
+        final int remind;
+        final String lang;
         volatile boolean playing = true, dead;
         volatile Timeline line;
         AudioTrack track;
         long base, written, drain; // is flush ke baad kahan se shuru kiya, kahan tak likha
 
-        Player(int n, int gap, long onset) { super("ginti"); this.n = n; this.gap = gap; this.onset = onset; }
+        Player(int n, int gap, long onset, int remind, String lang) { super("ginti"); this.n = n; this.gap = gap; this.onset = onset; this.remind = remind; this.lang = lang; }
 
         synchronized long pos() {
             if (track == null) return 0;
@@ -163,8 +166,12 @@ public class PlayService extends Service {
         public void run() {
             try {
                 Voice.Clips c = Voice.load(PlayService.this, n);
-                long lead = Math.max(400, Math.min(3000, onset - System.currentTimeMillis()));
-                Timeline t = new Timeline(c.pcm, c.rate, gap, lead * c.rate / 1000);
+                long lead = Math.max(400, Math.min(3000 + remind * 1000L, onset - System.currentTimeMillis()));
+                // yaad dihaani ginti se theek utne second pehle; der ho chuki ho to foran, jagah na bache to nahi
+                short[] intro = remind > 0 ? Voice.reminder(PlayService.this, lang, c.rate) : null;
+                long at = Math.max(150, lead - remind * 1000L) * c.rate / 1000, first = lead * c.rate / 1000;
+                if (intro != null && at + intro.length + c.rate > first) intro = null;
+                Timeline t = new Timeline(c.pcm, c.rate, gap, first, intro, at);
                 int min = AudioTrack.getMinBufferSize(c.rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
                 AudioTrack k = new AudioTrack.Builder()
                     .setAudioAttributes(attrs())
@@ -197,11 +204,11 @@ public class PlayService extends Service {
                     }
                     if (full) Thread.sleep(20);
                 }
-                if (!dead) h.post(() -> { if (player == this) stopGinti("Ginti mukammal"); });
+                if (!dead) h.post(() -> { if (player == this) stopGinti("Counter completed"); });
             } catch (InterruptedException e) {
                 // band kar diya gaya
             } catch (IOException | RuntimeException e) {
-                h.post(() -> { if (player == this) { stopGinti("Ginti ki awaaz nahi chal saki"); Notes.reminder(PlayService.this, "Ginti nahi chal saki", "App khol kar Settings mein awaaz tayyar karo."); } });
+                h.post(() -> { if (player == this) { stopGinti("The counter could not play"); Notes.reminder(PlayService.this, "The counter could not play", "Open the app and prepare the voice in Settings."); } });
             } finally {
                 synchronized (this) { if (track != null) { track.release(); track = null; } }
             }
@@ -217,21 +224,21 @@ public class PlayService extends Service {
         count = Math.max(1, i.getIntExtra("count", 27));
         num = 0;
         btOnly = "bt".equals(i.getStringExtra("route"));
-        foreground(gintiNote("Shuru ho rahi hai", true));
+        foreground(gintiNote("Starting", true));
         if (btOnly && bluetooth(am) == null) {
-            Notes.reminder(this, "Ginti shuru nahi hui", "Bluetooth juda nahi hai. App khol kar shuru kar sakte ho.");
-            say("idle", "Bluetooth juda nahi hai");
+            Notes.reminder(this, "The counter did not start", "Bluetooth is not connected. You can start it from the app.");
+            say("idle", "Bluetooth is not connected");
             return;
         }
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attrs())
-            .setOnAudioFocusChangeListener(f -> { if (f == AudioManager.AUDIOFOCUS_LOSS || f == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause("Doosri awaaz ki wajeh se ginti ruk gayi"); }, h).build();
+            .setOnAudioFocusChangeListener(f -> { if (f == AudioManager.AUDIOFOCUS_LOSS || f == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause("Paused because of another sound"); }, h).build();
         if (am.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            Notes.reminder(this, "Ginti shuru nahi hui", "Call ya doosri awaaz chal rahi hai. App khol kar shuru kar sakte ho.");
-            say("idle", "Call ya doosri awaaz chal rahi hai");
+            Notes.reminder(this, "The counter did not start", "A call or another sound is playing. You can start it from the app.");
+            say("idle", "A call or another sound is playing");
             return;
         }
         int gap = Math.max(1, i.getIntExtra("gap", 5));
-        wake.acquire(count * (gap + 3) * 1000L + 60_000);
+        wake.acquire(count * (gap + 3) * 1000L + 120_000);
         session = new MediaSession(this, "ginti");
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { resume(false); }
@@ -241,8 +248,10 @@ public class PlayService extends Service {
         session.setActive(true);
         registerReceiver(noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         noisyOn = true;
-        player = new Player(count, gap, i.getLongExtra("onset", 0));
-        say("run", am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0 ? "Media volume band hai, usay badhaao" : null);
+        int remind = i.getIntExtra("remind", 0);
+        reminding = remind > 0;
+        player = new Player(count, gap, i.getLongExtra("onset", 0), remind, i.getStringExtra("lang"));
+        say("run", am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0 ? "Media volume is off. Please turn it up." : null);
         update();
         player.start();
         h.post(tick);
@@ -273,8 +282,8 @@ public class PlayService extends Service {
 
     private void resume(boolean again) {
         if (player == null || player.playing) return;
-        if (btOnly && bluetooth(am) == null) { say("pause", "Bluetooth juda nahi hai"); return; }
-        if (am.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { say("pause", "Call ya doosri awaaz chal rahi hai"); return; }
+        if (btOnly && bluetooth(am) == null) { say("pause", "Bluetooth is not connected"); return; }
+        if (am.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { say("pause", "A call or another sound is playing"); return; }
         h.removeCallbacks(giveUp);
         wake.acquire(count * 63_000L);
         player.go(again);
@@ -305,13 +314,15 @@ public class PlayService extends Service {
         if (u != null) u.ginti(s, num, count, msg);
     }
 
+    private String line(boolean on) { return !on ? "Paused" : num == 0 && reminding ? "Recite Durood Sharif" : "Recite your dua"; }
+
     private void update() {
         if (session == null || player == null) return;
         boolean on = player.playing;
         session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP)
             .setState(on ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, on ? 1f : 0f).build());
-        session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Ginti " + num + " / " + count).putString(MediaMetadata.METADATA_KEY_ARTIST, on ? "Dua padho" : "Ruki hui hai").build());
-        getSystemService(NotificationManager.class).notify(ID, gintiNote(on ? "Dua padho" : "Ruki hui hai", on));
+        session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Counter " + num + " / " + count).putString(MediaMetadata.METADATA_KEY_ARTIST, line(on)).build());
+        getSystemService(NotificationManager.class).notify(ID, gintiNote(line(on), on));
     }
 
     private PendingIntent act(String a) {
@@ -323,9 +334,9 @@ public class PlayService extends Service {
     private Notification gintiNote(String t, boolean on) {
         Notification.MediaStyle st = new Notification.MediaStyle().setShowActionsInCompactView(0, 1);
         if (session != null) st.setMediaSession(session.getSessionToken());
-        return Notes.base(this, Notes.GINTI, "Ginti " + num + " / " + count, t).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_TRANSPORT).setContentIntent(Notes.open(this, "ginti", ""))
-            .addAction(on ? button(android.R.drawable.ic_media_pause, "Ruko", "pause") : button(android.R.drawable.ic_media_play, "Aage", "resume"))
-            .addAction(button(android.R.drawable.ic_menu_close_clear_cancel, "Band karo", "stop")).setStyle(st).build();
+        return Notes.base(this, Notes.GINTI, "Counter " + num + " / " + count, t).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_TRANSPORT).setContentIntent(Notes.open(this, "ginti", ""))
+            .addAction(on ? button(android.R.drawable.ic_media_pause, "Pause", "pause") : button(android.R.drawable.ic_media_play, "Continue", "resume"))
+            .addAction(button(android.R.drawable.ic_menu_close_clear_cancel, "Stop", "stop")).setStyle(st).build();
     }
 
     // ================= jamaat ka alarm =================
@@ -335,8 +346,8 @@ public class PlayService extends Service {
     private Notification alarmNote(boolean loud) {
         Intent f = new Intent(this, hard ? TahajjudActivity.class : AlarmActivity.class).putExtra("title", title).putExtra("text", text).putExtra("p", prayer).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent full = PendingIntent.getActivity(this, 3, f, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = Notes.base(this, Notes.ALARM, hard ? "Tahajjud ka waqt" : title + " ki jamaat ka waqt", hard ? "Uthne ke liye yahan dabao" : text).setOngoing(true).setCategory(Notification.CATEGORY_ALARM).setContentIntent(full);
-        if (!hard) b.addAction(button(android.R.drawable.ic_menu_close_clear_cancel, "Alarm band karo", "alarmstop"));
+        Notification.Builder b = Notes.base(this, Notes.ALARM, hard ? "Time for tahajjud" : title + " jamaat", hard ? "Tap here to get up" : text).setOngoing(true).setCategory(Notification.CATEGORY_ALARM).setContentIntent(full);
+        if (!hard) b.addAction(button(android.R.drawable.ic_menu_close_clear_cancel, "Stop alarm", "alarmstop"));
         if (loud) b.setFullScreenIntent(full, true);
         return b.build();
     }
@@ -440,7 +451,7 @@ public class PlayService extends Service {
         if (!alarmOn) return;
         silence();
         alarmOn = false;
-        if (missed) Notes.reminder(this, hard ? "Tahajjud ka alarm 20 minute baja" : title + " ki jamaat", "Waqt " + text + " tha");
+        if (missed) Notes.reminder(this, hard ? "The tahajjud alarm rang for 20 minutes" : title + " jamaat", "It was at " + text);
         hard = false;
     }
 

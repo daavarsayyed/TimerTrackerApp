@@ -35,4 +35,4 @@ jobs:
         with: { name: TimerTracker, path: TimerTracker.apk }
       - name: Releases mein daalo
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "v1.0.${{ github.run_number }}" TimerTracker.apk --target "${{ github.sha }}" --title "TimerTracker 1.0.${{ github.run_number }}" --notes "TimerTracker.apk download karke install karo."
+        run: gh release create "v1.0.${{ github.run_number }}" TimerTracker.apk --target "${{ github.sha }}" --title "TimerTracker 1.0.${{ github.run_number }}" --notes "Download TimerTracker.apk and install it."

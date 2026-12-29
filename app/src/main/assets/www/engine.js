@@ -3,15 +3,15 @@
   'use strict';
   const R = Math.PI / 180, MIN = 60000, DAY = 86400000;
   const PRAYERS = ['fajr', 'zuhar', 'asr', 'maghrib', 'ishaa'];
-  const NAMES = { fajr: 'Fajr', zuhar: 'Zuhar', asr: 'Asr', maghrib: 'Maghrib', ishaa: 'Ishaa' };
+  const NAMES = { fajr: 'Fajr', zuhar: 'Zuhr', asr: 'Asr', maghrib: 'Maghrib', ishaa: 'Isha' };
   const METHODS = {
     karachi: { name: 'Karachi (18°, 18°)', fajr: 18, isha: 18 },
     mwl: { name: 'Muslim World League (18°, 17°)', fajr: 18, isha: 17 },
-    makkah: { name: 'Umm al-Qura, Makkah (18.5°, 90 minute)', fajr: 18.5, ishaMin: 90 },
+    makkah: { name: 'Umm al-Qura, Makkah (18.5°, 90 min)', fajr: 18.5, ishaMin: 90 },
     egypt: { name: 'Egypt (19.5°, 17.5°)', fajr: 19.5, isha: 17.5 },
     isna: { name: 'ISNA, North America (15°, 15°)', fajr: 15, isha: 15 }
   };
-  const BASES = { fajr: 'Fajr shuru', sunrise: 'Sooraj nikalna', quarter: 'Din ka chauthai hissa', noon: 'Zawaal', asr: 'Asr shuru', maghrib: 'Sooraj doobna', isha: 'Ishaa shuru', lastthird: 'Raat ka aakhri tihaayi' };
+  const BASES = { fajr: 'Fajr begins', sunrise: 'Sunrise', quarter: 'Quarter of the day', noon: 'Zawal', asr: 'Asr begins', maghrib: 'Sunset', isha: 'Isha begins', lastthird: 'Last third of the night' };
 
   // ---- tareekh aor time zone ----
   const fmtCache = {};
@@ -150,9 +150,9 @@
     const d = day(S, ds); if (!d) return [];
     const at = (r) => d[r.b === 'maghrib' ? 'maghrib' : r.b] + r.n * MIN;
     const list = S.nafil.map((x) => ({ id: x.id, name: x.name, note: x.note, a: at(x.s), b: at(x.e), remind: x.remind }));
-    list.push({ block: 1, name: 'Sooraj nikalna', note: 'Is waqt namaaz nahi', a: d.sunrise, b: d.sunrise + 20 * MIN });
-    list.push({ block: 1, name: 'Zawaal', note: 'Is waqt namaaz nahi', a: floor(d.zenith) - 10 * MIN, b: d.noon });
-    list.push({ block: 1, name: 'Sooraj doobna', note: 'Is waqt nafil nahi', a: d.sunset - 20 * MIN, b: d.sunset });
+    list.push({ block: 1, name: 'Sunrise', note: 'No prayer at this time', a: d.sunrise, b: d.sunrise + 20 * MIN });
+    list.push({ block: 1, name: 'Zawal', note: 'No prayer at this time', a: floor(d.zenith) - 10 * MIN, b: d.noon });
+    list.push({ block: 1, name: 'Sunset', note: 'No nafl at this time', a: d.sunset - 20 * MIN, b: d.sunset });
     return list.sort((x, y) => x.a - y.a);
   }
 
@@ -187,6 +187,11 @@
     const d = defaults(), s = Object.assign(d, o, { ginti: Object.assign({}, d.ginti, o.ginti), alarms: Object.assign({}, d.alarms, o.alarms), tahajjud: Object.assign({}, d.tahajjud, o.tahajjud), wall: Object.assign({}, d.wall, o.wall) });
     if (o.ginti && o.ginti.show === undefined) s.ginti.show = true;
     delete s.ginti.p;
+    // pehle ke version ke tayyar shuda naam English mein; jo naam khud likha ho woh waisa hi rehta hai
+    const EN = { '2 Sunnat': '2 Sunnah', '2 Farz': '2 Fard', 'Namaaz ke baad ki duaen': 'Duas after prayer', 'Raat ka aakhri tihaayi hissa': 'Last third of the night', 'Tuloo ke 20 minute baad': '20 minutes after sunrise', 'Zawaal se pehle tak': 'Until just before zawal', 'Maghrib ke baad, Ishaa se pehle': 'After Maghrib, before Isha' };
+    const fix = (l) => l.forEach((i) => { if (EN[i.name]) i.name = EN[i.name]; if (EN[i.note]) i.note = EN[i.note]; });
+    fix(s.nafil); PRAYERS.forEach((p) => fix(s.tpl[p]));
+    Object.keys(s.days).forEach((k) => PRAYERS.forEach((p) => { if (s.days[k][p]) fix(s.days[k][p].items); }));
     return s;
   }
 
@@ -197,21 +202,21 @@
     const first = addDays(dateOf(now, tz), -1);
     for (let i = 0; i < days; i++) {
       const ds = addDays(first, i), d = day(S, ds); if (!d) continue;
-      if (S.sahar > 0) add({ at: d.saharEnd - S.sahar * MIN, type: 'note', title: 'Sahar khatm hone mein ' + S.sahar + ' minute', text: 'Aakhri waqt ' + clock(d.saharEnd, tz) });
+      if (S.sahar > 0) add({ at: d.saharEnd - S.sahar * MIN, type: 'note', title: 'Sehri ends in ' + S.sahar + ' minutes', text: 'Ends at ' + clock(d.saharEnd, tz) });
       PRAYERS.forEach((p) => {
         if (!S.alarms[p]) return;
         const j = jamaat(S, ds, p); if (!j) return;
         const nm = p === 'zuhar' && dow(ds) === 5 && S.jamaat.jumuah ? 'Jumu\'ah' : NAMES[p];
-        if (S.pre > 0) add({ at: j - S.pre * MIN, type: 'note', title: nm + ' ki jamaat mein ' + S.pre + ' minute', text: 'Jamaat ' + clock(j, tz) });
+        if (S.pre > 0) add({ at: j - S.pre * MIN, type: 'note', title: nm + ' jamaat in ' + S.pre + ' minutes', text: 'Jamaat ' + clock(j, tz) });
         add({ at: j, type: 'alarm', p, title: nm, text: clock(j, tz), mode: S.alarmMode, dur: S.alarmDur });
       });
-      gintiFor(S).forEach((p) => { const g = gintiAt(S, ds, p); if (g) add({ at: g - 1000, type: 'ginti', count: S.ginti.count, gap: S.ginti.gap, route: S.ginti.route }); });
+      gintiFor(S).forEach((p) => { const g = gintiAt(S, ds, p); if (g) add({ at: g - 1000 - (S.ginti.remind ? S.ginti.rsec * 1000 : 0), onset: g, remind: S.ginti.remind ? S.ginti.rsec : 0, lang: S.ginti.rlang, type: 'ginti', count: S.ginti.count, gap: S.ginti.gap, route: S.ginti.route }); });
       const th = tahajjudAt(S, ds), T = S.tahajjud;
       if (th && T.on) add({ at: th, type: 'tahajjud', text: clock(th, tz), math: T.math, steps: T.steps, own: T.own, end: d.fajr });
-      nafil(S, ds).forEach((n) => { if (n.remind) add({ at: n.a, type: 'note', title: n.name + ' ka waqt shuru', text: clock(n.a, tz) + ' se ' + clock(n.b, tz) + ' tak' }); });
+      nafil(S, ds).forEach((n) => { if (n.remind) add({ at: n.a, type: 'note', title: n.name + ' time has started', text: clock(n.a, tz) + ' to ' + clock(n.b, tz) }); });
     }
     out.sort((a, b) => a.at - b.at);
-    if (out.length) out.push({ at: out[out.length - 1].at + 1000, type: 'note', title: 'TimerTracker kholo', text: 'Aage ke alarm lagane ke liye app ek baar kholo.' });
+    if (out.length) out.push({ at: out[out.length - 1].at + 1000, type: 'note', title: 'Open TimerTracker', text: 'Open the app once to set your next alarms.' });
     return out;
   }
 
@@ -225,15 +230,15 @@
       alarms: { fajr: true, zuhar: true, asr: true, maghrib: true, ishaa: true }, alarmMode: 'sound', alarmDur: 40, pre: 0, sahar: 0,
       wall: { pos: 2, home: 0 },
       tahajjud: { on: false, kind: 'fajr', n: 60, min: 270, math: 5, steps: 20, own: [] },
-      ginti: { show: false, on: true, ps: ['fajr', 'maghrib'], min: 10, anchor: 'start', gap: 5, count: 27, route: 'any' },
+      ginti: { show: false, on: true, ps: ['fajr', 'maghrib'], remind: true, rsec: 18, rlang: 'en', min: 10, anchor: 'start', gap: 5, count: 27, route: 'any' },
       nafil: [
-        { id: 'tahajjud', name: 'Tahajjud', note: 'Raat ka aakhri tihaayi hissa', s: { b: 'lastthird', n: 0 }, e: { b: 'fajr', n: 0 }, remind: false },
-        { id: 'ishraq', name: 'Ishraq', note: 'Tuloo ke 20 minute baad', s: { b: 'sunrise', n: 20 }, e: { b: 'quarter', n: 0 }, remind: false },
-        { id: 'chasht', name: 'Chasht', note: 'Zawaal se pehle tak', s: { b: 'quarter', n: 0 }, e: { b: 'noon', n: -12 }, remind: false },
-        { id: 'awwabeen', name: 'Awwabeen', note: 'Maghrib ke baad, Ishaa se pehle', s: { b: 'maghrib', n: 10 }, e: { b: 'isha', n: 0 }, remind: false }
+        { id: 'tahajjud', name: 'Tahajjud', note: 'Last third of the night', s: { b: 'lastthird', n: 0 }, e: { b: 'fajr', n: 0 }, remind: false },
+        { id: 'ishraq', name: 'Ishraq', note: '20 minutes after sunrise', s: { b: 'sunrise', n: 20 }, e: { b: 'quarter', n: 0 }, remind: false },
+        { id: 'chasht', name: 'Chasht', note: 'Until just before zawal', s: { b: 'quarter', n: 0 }, e: { b: 'noon', n: -12 }, remind: false },
+        { id: 'awwabeen', name: 'Awwabeen', note: 'After Maghrib, before Isha', s: { b: 'maghrib', n: 10 }, e: { b: 'isha', n: 0 }, remind: false }
       ],
       tpl: {
-        fajr: [it('Astaghfar', 'count', 27), it('2 Sunnat', 'tick', 1), it('Subhanallahi wabihamdihi subhanal azeem astaghfirullah', 'count', 111), it('2 Farz', 'tick', 1), it('Namaaz ke baad ki duaen', 'read', 1), it('Ya Azeezu Ya Allaah', 'count', 111), it('Durood Sharif', 'count', 111), it('Subhanallaahi wabihamdihi subhanalaahil azeem', 'count', 111)],
+        fajr: [it('Astaghfar', 'count', 27), it('2 Sunnah', 'tick', 1), it('Subhanallahi wabihamdihi subhanal azeem astaghfirullah', 'count', 111), it('2 Fard', 'tick', 1), it('Duas after prayer', 'read', 1), it('Ya Azeezu Ya Allaah', 'count', 111), it('Durood Sharif', 'count', 111), it('Subhanallaahi wabihamdihi subhanalaahil azeem', 'count', 111)],
         zuhar: [], asr: [], maghrib: [], ishaa: []
       },
       days: {}

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="night">#0A1129</color>
-    <string name="wall_about">Namaaz aor jamaat ke waqt, badalte aasmaan ke saath</string>
+    <string name="wall_about">Prayer and jamaat times with a living sky</string>
     <style name="App" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/night</item>
         <item name="android:colorAccent">#F1C983</item>

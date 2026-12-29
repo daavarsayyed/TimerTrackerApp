@@ -1,11 +1,11 @@
 # TimerTracker
 
-An Android app to track my daily roohani tasks: namaaz aor jamaat ke waqt, har namaaz ka apna section, nafil, Tahajjud ka mushkil alarm, aor namaaz se pehle awaaz wali ginti (jo band bhi ho sakti hai).
+An Android app for daily prayer and roohani routine: prayer and jamaat times, a section for each prayer, nafl times, a tahajjud alarm, a voice counter before prayer, and a live wallpaper.
 
-**APK:** is page ke "Releases" hisse se `TimerTracker.apk` download karo. Har tabdeeli par nayi APK khud banti hai.
+**APK:** download `TimerTracker.apk` from the Releases page. A new APK is built on every change.
 
-- `app/src/main/assets/www`: screens aor waqt ka hisaab (offline)
-- `app/src/main/java`: alarm, awaaz, Bluetooth, location
-- `tests`: waqt ke hisaab ke test, `node tests/engine.test.js`
+- `app/src/main/assets/www`: screens and time calculation (offline)
+- `app/src/main/java`: alarms, voice, Bluetooth, location, wallpaper
+- `tests`: calculation tests, run `node tests/engine.test.js`
 
-Signing key is repository mein nahi hai. Woh Settings > Secrets and variables > Actions mein `SIGNING_KEY` ke naam se rakhi jaati hai.
+The signing key is not in this repository. It is kept in Settings > Secrets and variables > Actions as `SIGNING_KEY`.

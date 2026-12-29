@@ -33,33 +33,63 @@ final class Voice {
         return true;
     }
 
-    /** Main thread se bulaao. */
-    static void prepare(Context ctx, int max, Done done) {
-        Context c = ctx.getApplicationContext();
-        if (have(c, max)) { done.run(true); return; }
-        if (tts != null) { done.run(false); return; }
-        Handler h = new Handler(Looper.getMainLooper());
-        tts = new TextToSpeech(c, status -> h.post(() -> {
-            if (status != TextToSpeech.SUCCESS || tts == null || tts.setLanguage(Locale.US) < 0) { finish(false, done); return; }
-            tts.setSpeechRate(0.95f);
-            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) {}
-                @Override public void onDone(String id) {
-                    int n = Integer.parseInt(id);
-                    boolean ok = tmp(c, n).renameTo(file(c, n));
-                    if (n == max || !ok) h.post(() -> finish(have(c, max), done));
-                }
-                @Override public void onError(String id) { h.post(() -> finish(false, done)); }
-            });
-            for (int i = 1; i <= max; i++) {
-                if (i < max && file(c, i).length() >= 100) continue;
-                if (tts.synthesizeToFile(String.valueOf(i), null, tmp(c, i), String.valueOf(i)) != TextToSpeech.SUCCESS) { finish(false, done); return; }
-            }
-        }));
-        h.postDelayed(() -> { if (tts != null) finish(have(c, max), done); }, 120_000);
+    private static final String EN = "The counter is about to start. Please recite Durood Shareef.";
+    private static final String UR = "کاؤنٹر شروع ہونے والا ہے۔ درود شریف پڑھ لیجیے۔", HI = "काउंटर शुरू होने वाला है। दुरूद शरीफ़ पढ़ लीजिए।";
+    private static boolean triedUrdu;
+
+    private static File named(Context c, String id) { return new File(file(c, 1).getParentFile(), id + ".wav"); }
+
+    /** Yaad dihaani ki awaaz; Urdu na bani ho to English, woh bhi na ho to null. */
+    static short[] reminder(Context c, String lang, int rate) {
+        for (String id : new String[] {"ur".equals(lang) ? "remind_ur" : "remind_en", "remind_en"}) {
+            try (InputStream in = new FileInputStream(named(c, id))) {
+                int[] r = new int[1];
+                short[] s = trim(wav(Store.bytes(in, 8 << 20), r), r[0]);
+                return r[0] == rate ? s : resample(s, r[0], rate);
+            } catch (IOException e) { /* agli koshish */ }
+        }
+        return null;
     }
 
-    private static File tmp(Context c, int n) { return new File(c.getCacheDir(), "v" + n + ".wav"); }
+    /** Main thread se bulaao. Number tayyar hon to foran jawaab, baaqi awaazen peeche banti rehti hain. */
+    static void prepare(Context ctx, int max, Done done) {
+        Context c = ctx.getApplicationContext();
+        boolean ready = have(c, max), en = named(c, "remind_en").length() < 100, ur = !triedUrdu && named(c, "remind_ur").length() < 100;
+        if (ready) done.run(true);
+        if (ready && !en && !ur) return;
+        Done end = ready ? ok -> { } : done;
+        if (tts != null) { end.run(false); return; }
+        Handler h = new Handler(Looper.getMainLooper());
+        tts = new TextToSpeech(c, status -> h.post(() -> {
+            if (status != TextToSpeech.SUCCESS || tts == null || tts.setLanguage(Locale.US) < 0) { finish(false, end); return; }
+            tts.setSpeechRate(0.95f);
+            java.util.Set<String> wait = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) {}
+                @Override public void onDone(String id) { tmp(c, id).renameTo(named(c, id)); over(id); }
+                @Override public void onError(String id) { over(id); }
+                private void over(String id) { wait.remove(id); if (wait.isEmpty()) h.post(() -> finish(have(c, max), end)); }
+            });
+            wait.add("");
+            for (int i = 1; i <= max; i++) if (file(c, i).length() < 100) say(c, String.valueOf(i), String.valueOf(i), wait);
+            if (en) say(c, "remind_en", EN, wait);
+            if (ur) {
+                triedUrdu = true;
+                if (tts.setLanguage(new Locale("ur", "PK")) >= 0) say(c, "remind_ur", UR, wait);
+                else if (tts.setLanguage(new Locale("hi", "IN")) >= 0) say(c, "remind_ur", HI, wait);
+            }
+            wait.remove("");
+            if (wait.isEmpty()) finish(have(c, max), end);
+        }));
+        h.postDelayed(() -> { if (tts != null) finish(have(c, max), end); }, 120_000);
+    }
+
+    private static void say(Context c, String id, String text, java.util.Set<String> wait) {
+        wait.add(id);
+        if (tts.synthesizeToFile(text, null, tmp(c, id), id) != TextToSpeech.SUCCESS) wait.remove(id);
+    }
+
+    private static File tmp(Context c, String id) { return new File(c.getCacheDir(), "v" + id + ".wav"); }
 
     private static void finish(boolean ok, Done done) {
         if (tts == null) return;
