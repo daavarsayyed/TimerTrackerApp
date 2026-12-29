@@ -73,6 +73,18 @@
   }
   const jname = (p, ds) => (p === 'zuhar' && E.dow(ds) === 5 && S.jamaat.jumuah ? 'Jumu\'ah' : E.NAMES[p]);
 
+  const meridian = t => E.ampm(E.minOf(t, tz()));
+  const symbols = {
+    fajr: '<path d="M2 16h20M5 20h14M6 13a6 6 0 0 1 12 0M12 3v1M3 6l2 2m16-2-2 2"/>',
+    zuhar: IC.sun,
+    asr: '<path d="M2 18h20M4 15a8 8 0 0 1 16 0M12 2v2M3 5l2 2m16-2-2 2M8 21h8"/>',
+    maghrib: '<path d="M2 16h20M5 20h14M6 13a6 6 0 0 1 12 0M12 2v5m-3-3 3 3 3-3"/>',
+    ishaa: '<path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11ZM17 3v6m-3-3h6"/>'
+  };
+  const emblem = p => `<svg class="ic emblem" viewBox="0 0 24 24" aria-hidden="true">${symbols[p]}</svg>`;
+  const landscape = (ph, f) => S.landscape === 'classic' ? scene(ph, f)
+    : `<div class="scene noor ${ph}" aria-hidden="true"></div>`;
+
   // ---- screens ----
   function vAaj() {
     const ds = td(), d = E.day(S, ds), [ph, f] = phase();
@@ -80,22 +92,30 @@
     const n = nextUp(), g = nextGinti(), kal = n.ds !== ds, ds2 = n.ds, d2 = E.day(S, ds2), nw = d2[n.p], nj = E.jamaat(S, ds2, n.p);
     const rows = P.map((p) => {
       const j = E.jamaat(S, ds2, p), pr = kal ? { all: 0 } : E.progress(E.section(S, ds, p)), on = S.alarms[p];
-      return `<div class="prow ${n.p === p ? 'next' : ''}"><button data-a="open" data-p="${p}" style="min-height:60px"><div class="n">${jname(p, ds2)}</div>${pr.all ? `<div class="sm mute num">${pr.done}/${pr.all}</div>` : ''}</button>
+      return `<div class="prow ${n.p === p ? 'next' : ''}"><button data-a="open" data-p="${p}" class="prayerLink">${emblem(p)}<div><div class="n">${jname(p, ds2)}</div>${pr.all ? `<div class="sm mute num">${pr.done}/${pr.all} done</div>` : ''}</div></button>
       <span class="w num" aria-label="${E.NAMES[p]} time">${ck(d2[p])}</span>
       <button class="j num ${j ? '' : 'set'}" data-a="jamaat" data-p="${p}" aria-label="Change ${E.NAMES[p]} jamaat time">${j ? ck(j) : 'Set'}</button>
       <button class="sw" role="switch" aria-checked="${!!on}" aria-label="${E.NAMES[p]} alarm" data-a="alarm" data-p="${p}"><i></i></button></div>`;
     }).join('');
     const issues = problems();
-    return `<main><section class="hero home">${scene(ph, f)}<div class="in">
+    const inPrayer = now() >= nw && !!nj;
+    const highlight = inPrayer ? nj : nw;
+    return `<main><section class="hero home">${landscape(ph, f)}<div class="in">
       <div class="hbar"><button class="pill" data-a="city">${ic('pin')}<b>${esc(S.loc.name)}</b></button><button class="pill" data-a="settings" aria-label="Settings">${ic('gear')}</button></div>
+      <div class="eyebrow">${kal ? 'Tomorrow' : 'Up next'} &nbsp; · &nbsp; ${inPrayer ? 'Jamaat' : 'Prayer'}</div>
       <h1 class="hn">${jname(n.p, ds2)}</h1>
-      <div class="duo num"><div><span>Prayer time</span><b>${ck(nw)}</b></div><button data-a="jamaat" data-p="${n.p}" aria-label="Change jamaat time"><span>Jamaat</span>${nj ? `<b>${ck(nj)}</b>` : '<b class="no">Set time</b>'}</button><p class="left num" id="left">${now() < nw ? 'Starts in ' + left(nw - now()) : 'Jamaat in ' + left(nj - now())}</p></div></div></section>
+      <div class="timeHero num">${ck(highlight)} <small>${meridian(highlight)}</small></div>
+      <div class="heroFoot"><div id="left">${inPrayer ? 'Jamaat' : 'Starts'} in ${left(highlight - now())}</div>
+      <button data-a="jamaat" data-p="${n.p}" aria-label="Change ${E.NAMES[n.p]} jamaat time">${inPrayer ? "Started " + ck(nw) + " · Edit" : "Jamaat"} &nbsp;<b>${inPrayer ? "" : nj ? ck(nj) + ' ' + meridian(nj) : 'Set time'}</b>${ic('r')}</button></div>
+      </div></section>
       <div class="wrap two"><div class="stk">
       ${issues.length ? `<button class="warn" style="margin:0;text-align:left" data-a="settings">${esc(issues[0].t)} Tap to fix.</button>` : ''}
       ${g ? `<button class="gcard" data-a="tab" data-v="ginti"><div><div class="b" style="font-size:18px">Counter before ${E.NAMES[g.p]}</div><div class="gm num">${when(g.at)}, starts by itself, 1 to ${S.ginti.count}</div></div><span class="go">${ic('wave')}</span></button>` : ''}
       ${tahCard()}
-      <div class="g2"><div class="card end"><div class="sm mute">Sehri ends</div><div class="t num">${ck(d2.saharEnd)}</div></div><div class="card end"><div class="sm mute">Fajr ends</div><div class="t num">${ck(d2.sunrise)}</div></div></div>
-      </div><div class="stk times"><div class="card"><div class="phead" aria-hidden="true"><span></span><span>Time</span><span>Jamaat</span><span>Alarm</span></div>${rows}</div><p class="sm mute num" style="padding:0 6px">${kal ? 'Tomorrow, ' : ''}${dlabel(ds2)}. Asr is ${S.madhhab === 'shafai' ? 'Shafi\'i' : 'Hanafi'}. The ${S.madhhab === 'shafai' ? 'Hanafi' : 'Shafi\'i'} time is ${ck(S.madhhab === 'shafai' ? d2.asrHanafi : d2.asrShafai)}.</p></div></div></main>`;
+      </div><div class="stk times">
+      <div class="dayLine"><h2>${kal ? 'Tomorrow' : 'Today'}</h2><span>${dlabel(ds2)}</span></div>
+      <div class="limits card">${[[d2.saharEnd,'Sehri ends','ishaa'],[d2.sunrise,'Fajr ends','fajr']].map(([at,label,k]) => `<div>${emblem(k)}<span>${label}<b class="num">${ck(at)} <small>${meridian(at)}</small></b></span></div>`).join('')}</div>
+      <div class="card schedule"><div class="phead" aria-hidden="true"><span>Prayer</span><span>Time</span><span>Jamaat</span><span>Alarm</span></div>${rows}</div><p class="sm mute num" style="padding:0 6px">Asr is ${S.madhhab === 'shafai' ? 'Shafi\'i' : 'Hanafi'}. The ${S.madhhab === 'shafai' ? 'Hanafi' : 'Shafi\'i'} time is ${ck(S.madhhab === 'shafai' ? d2.asrHanafi : d2.asrShafai)}.</p></div></div></main>`;
   }
   function nextGinti() {
     const c = [];
@@ -106,15 +126,15 @@
     for (let k = 0; k < 3; k++) { const t = E.tahajjudAt(S, E.addDays(td(), k)); if (t && t > now()) return t; }
     return null;
   }
-  const when = (ms) => (E.dateOf(ms, tz()) === td() ? 'Today ' : 'Tomorrow ') + ck(ms);
+  const when = (ms) => (E.dateOf(ms, tz()) === td() ? 'Today ' : 'Tomorrow ') + ck(ms) + " " + E.ampm(E.minOf(ms, tz()));
   const tahCard = () => { const t = nextTah(), on = S.tahajjud.on; return t ? `<div class="gcard tah"><button data-a="tah" style="flex:1;min-height:52px"><div class="b" style="font-size:18px">Tahajjud alarm</div><div class="gm num">${on ? when(t) + ', in ' + left(t - now()) : 'Off. Tap to choose a time.'}</div></button><button class="sw" role="switch" aria-checked="${on}" aria-label="Tahajjud alarm" data-a="tahon"><i></i></button></div>` : ''; };
 
   function vSec() {
     const ds = secDate || td(), isT = ds === td(), past = !isT, s = E.section(S, ds, sec), pr = E.progress(s), rec = !past || (S.days[ds] && S.days[ds][sec]);
     let a = s.items.find((i) => i.id === active[sec]); if (!a) a = s.items.find((i) => (s.c[i.id] || 0) < i.target) || s.items[0];
-    const head = `<section class="hero sect">${scene(sec)}<div class="in">
+    const head = `<section class="hero sect">${landscape(sec)}<div class="in">
       <div class="tabs" role="tablist">${P.map((p) => `<button role="tab" aria-selected="${p === sec}" data-a="sec" data-p="${p}">${E.NAMES[p]}</button>`).join('')}</div>
-      <div class="sh"><div><h1>${E.NAMES[sec]}</h1></div><div class="dn"><button data-a="dprev" aria-label="Previous day">${ic('l')}</button><span>${isT ? 'Today' : (+ds.slice(8)) + ' ' + MON[+ds.slice(5, 7) - 1].slice(0, 3)}</span><button data-a="dnext" aria-label="Next day" ${isT ? 'disabled' : ''}>${ic('r')}</button></div></div>
+      <div class="sh"><div><div class="eyebrow">${pr.done} / ${pr.all} complete</div><h1>${E.NAMES[sec]}</h1></div><div class="dn"><button data-a="dprev" aria-label="Previous day">${ic('l')}</button><span>${isT ? 'Today' : (+ds.slice(8)) + ' ' + MON[+ds.slice(5, 7) - 1].slice(0, 3)}</span><button data-a="dnext" aria-label="Next day" ${isT ? 'disabled' : ''}>${ic('r')}</button></div></div>
       <div class="bar"><i style="width:${pr.all ? pr.done / pr.all * 100 : 0}%"></i></div></div></section>`;
     if (past && !rec) return `<main>${head}<div class="wrap lift"><div class="card empty"><p class="b">No record for this day</p><button class="btn" data-a="dtoday">Back to today</button></div></div></main>`;
     if (!s.items.length) return `<main>${head}<div class="wrap lift"><div class="card empty"><h2>Your ${E.NAMES[sec]} section is empty</h2><p class="mute">Add your duas, sunnah, fard and counts.</p><button class="btn p" data-a="add">${ic('plus')}Add the first item</button><button class="btn" data-a="copyall">Copy from another prayer</button></div></div></main>`;
@@ -162,9 +182,9 @@
     const seg = Array.from({ length: tot }, (_, i) => { const a = (i + 0.5) / tot * 2 * Math.PI, cx = (150 + 126 * Math.sin(a)).toFixed(1), cy = (150 - 126 * Math.cos(a)).toFixed(1), k = i === n - 1 ? 1.22 : 1, q = (br * k).toFixed(1); return `<ellipse cx="${cx}" cy="${(+cy + br * 0.75).toFixed(1)}" rx="${q}" ry="${(br * 0.7).toFixed(1)}" fill="#02040D" opacity=".45"/><circle cx="${cx}" cy="${cy}" r="${q}" fill="url(#${i < n ? 'bOn' : 'bOff'})"/><circle cx="${(+cx - br * 0.32).toFixed(1)}" cy="${(+cy - br * 0.38).toFixed(1)}" r="${(br * 0.24).toFixed(1)}" fill="#fff" opacity="${i < n ? 0.9 : 0.4}"/>`; }).join('');
     const msg = G.state === 'run' ? (n ? 'Recite your dua' : G.remind ? 'Recite Durood Sharif' : 'Starting') : G.state === 'pause' ? 'Paused' : gt ? when(gt.at) : g.on && g.ps.length ? 'Set the jamaat time first' : 'Automatic start is off';
     const route = N ? (info.bt ? info.btName || 'Bluetooth' : g.route === 'bt' ? 'No Bluetooth connected' : 'Phone speaker') : 'Phone speaker';
-    return `<section class="gin ${G.state === 'run' ? 'run' : ''}">${scene('night')}<div class="in"><div class="hbar"><span class="b" style="font-size:19px;padding-left:6px">${gt ? 'Counter before ' + E.NAMES[gt.p] : 'Voice counter'}</span><button class="pill" data-a="gset" aria-label="Counter settings">${ic('gear')}</button></div>
-      <div class="big"><svg viewBox="0 0 300 300" aria-hidden="true"><defs><radialGradient id="bOn" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFF3CC"/><stop offset=".45" stop-color="#EDB957"/><stop offset="1" stop-color="#7A4A0E"/></radialGradient><radialGradient id="bOff" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#7C92D6"/><stop offset=".5" stop-color="#33457F"/><stop offset="1" stop-color="#0B1230"/></radialGradient><radialGradient id="bGl"><stop offset="0" stop-color="#F1C983" stop-opacity=".34"/><stop offset="1" stop-color="#F1C983" stop-opacity="0"/></radialGradient></defs><circle class="breath" cx="150" cy="150" r="112" fill="url(#bGl)"/><circle cx="150" cy="150" r="126" fill="none" stroke="#C99A4A" stroke-width="1.600" opacity=".7"/>${seg}</svg><div class="v"><b class="num">${run ? n : tot}</b><span>${msg}</span></div></div>
-      <div class="info"><span>Sound plays on</span><b>${esc(route)}</b></div>
+    return `<section class="gin ${G.state === 'run' ? 'run' : ''}">${landscape('night')}<div class="in"><div class="hbar"><span class="voiceTitle">${gt ? 'Counter before ' + E.NAMES[gt.p] : 'Voice counter'}</span><button class="pill" data-a="gset" aria-label="Counter settings">${ic('gear')}</button></div>
+      <div class="big"><svg viewBox="0 0 300 300" aria-hidden="true"><defs><radialGradient id="bOn" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFF3CC"/><stop offset=".45" stop-color="#EDB957"/><stop offset="1" stop-color="#7A4A0E"/></radialGradient><radialGradient id="bOff" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#a2d2c7"/><stop offset=".5" stop-color="#286863"/><stop offset="1" stop-color="#062b2c"/></radialGradient><radialGradient id="bGl"><stop offset="0" stop-color="#F1C983" stop-opacity=".34"/><stop offset="1" stop-color="#F1C983" stop-opacity="0"/></radialGradient></defs><circle class="breath" cx="150" cy="150" r="112" fill="url(#bGl)"/><circle cx="150" cy="150" r="126" fill="none" stroke="#C99A4A" stroke-width="1.600" opacity=".7"/>${seg}</svg><div class="v"><b class="num">${run ? n : tot}</b><span>${msg}</span></div></div>
+      ${!run ? `<div class="cadence">${ic('wave')} ${tot} counts &nbsp; · &nbsp; ${g.gap}s interval</div>` : ''}<div class="info"><span>Audio output</span><b>${esc(route)}</b></div>
       ${!run ? `<button class="btn p" data-a="gstart">Start now</button><button class="btn" style="margin-top:10px" data-a="gtest">Hear 3 numbers</button>`
         : G.state === 'run' ? `<button class="btn p" data-a="gctl" data-c="pause">Pause</button><button class="btn" style="margin-top:10px" data-a="gctl" data-c="stop">Stop</button>`
         : `<button class="btn p" data-a="gctl" data-c="resume">Continue</button><div class="g2" style="margin-top:10px"><button class="btn" data-a="gctl" data-c="repeat">Repeat ${n || 1}</button><button class="btn" data-a="gctl" data-c="stop">Stop</button></div>`}
@@ -204,19 +224,19 @@
       ${row('Use the front page as wallpaper', 'Times, jamaat and sky update by themselves', 'Apply', 'wall').replace('class="set"', 'class="set first"')}
       <div class="set col"><span class="k">Position of the times</span>${wseg('pos', [[0, 'Top'], [1, 'Middle'], [2, 'Bottom']])}<span class="sm mute">Move it if the clock or notifications cover it.</span></div>
       <div class="set col"><span class="k">On the home screen</span>${wseg('home', [[0, 'Sky only'], [1, 'With times']])}</div></div>
-      <div class="gh">App</div><div class="card"><div class="set col first"><span class="k">Theme</span>${seg('theme', [['auto', 'By time'], ['light', 'Day'], ['dark', 'Night']], S.theme)}</div>
+      <div class="gh">App</div><div class="card"><div class="set col first"><span class="k">Theme</span>${seg('theme', [['auto', 'By time'], ['light', 'Day'], ['dark', 'Night']], S.theme)}</div><div class="set col"><span class="k">Landscape</span>${seg('landscape', [['noor', 'Noor'], ['classic', 'Classic']], S.landscape || 'noor')}</div>
       <div class="set"><span><span class="k">Voice counter</span><br><span class="sm mute">Counts 1 to 27 aloud before prayer</span></span><button class="sw" role="switch" aria-checked="${S.ginti.show}" aria-label="Voice counter" data-a="gshow"><i></i></button></div>${S.ginti.show ? row('Counter settings', 'Prayers, reminder, gap and sound', 'Open', 'gset') : ''}
       ${row('Move to another device', 'Saves everything in one file', 'Export', 'export')}${row('Restore from a file', 'Replaces the data on this device', 'Import', 'import')}</div></div></div></main>`;
   }
 
-  const NAV = [['aaj', 'Today', 'home'], ['sections', 'Sections', 'list'], ['nafil', 'Nafl', 'sun'], ['ginti', 'Counter', 'wave']];
+  const NAV = [['aaj', 'Today', 'home'], ['sections', 'Routine', 'list'], ['nafil', 'Nafl', 'sun'], ['ginti', 'Counter', 'wave']];
   let last = '';
   function render() {
     if (!S.ready) { applyTheme(); app.className = ''; app.innerHTML = vOb(); return; }
     today = td(); applyTheme();
     const m = $('main'), y = m ? m.scrollTop : 0, k = view + sec + secDate;
     app.className = 'shell';
-    app.innerHTML = ({ aaj: vAaj, sections: vSec, nafil: vNafil, ginti: vGinti, settings: vSettings })[view]() + `<nav aria-label="Pages">${NAV.filter((x) => x[0] !== 'ginti' || S.ginti.show).map(([v, t, i]) => `<button data-a="tab" data-v="${v}" ${v === view ? 'aria-current="page"' : ''}><span>${ic(i)}</span>${t}</button>`).join('')}</nav>`;
+    app.innerHTML = ({ aaj: vAaj, sections: vSec, nafil: vNafil, ginti: vGinti, settings: vSettings })[view]() + `<nav aria-label="Pages" style="--pages:${S.ginti.show ? 4 : 3}">${NAV.filter((x) => x[0] !== 'ginti' || S.ginti.show).map(([v, t, i]) => `<button data-a="tab" data-v="${v}" ${v === view ? 'aria-current="page"' : ''}><span>${ic(i)}</span>${t}</button>`).join('')}</nav>`;
     if (k === last && $('main')) $('main').scrollTop = y;
     last = k;
     if (N) N.bars(view === 'nafil' || view === 'settings' ? !document.documentElement.classList.contains('dark') : false, !document.documentElement.classList.contains('dark'));
@@ -225,7 +245,7 @@
   // ---- pehli baar ----
   function vOb() {
     const s = obStep, dots = `<div class="dots">${[0, 1, 2, 3].map((i) => `<i class="${i <= s ? 'f' : ''}"></i>`).join('')}</div>`;
-    const wrap = (ph, h, p, pan) => `<div class="ob">${scene(ph)}<div class="in">${dots}<h1>${h}</h1><p>${p}</p><div class="sp"></div><div class="pan">${pan}</div></div></div>`;
+    const wrap = (ph, h, p, pan) => `<div class="ob">${landscape(ph)}<div class="in">${dots}<h1>${h}</h1><p>${p}</p><div class="sp"></div><div class="pan">${pan}</div></div></div>`;
     if (s === 0) return wrap('fajr', 'Assalaamu Alaikum', 'Tell us where you are, so your prayer times are right.', `<button class="btn p" data-a="gps">${ic('pin')}Find my location</button><button class="btn" style="margin-top:10px" data-a="city">Choose a city</button>`);
     if (s === 1) { const d = E.day(S, td()); return wrap('asr', esc(S.loc.name), 'Which Asr time do you follow? You can change this later.', `<div class="g2">${[['hanafi', 'Hanafi', d.asrHanafi], ['shafai', 'Shafi\'i', d.asrShafai]].map(([k, t, v]) => `<button class="card end" data-a="obm" data-k="${k}"><span class="b">${t}</span><div class="t num">${ck(v)}</div></button>`).join('')}</div>`); }
     if (s === 2) return wrap('maghrib', 'Jamaat times', 'Enter the times of your masjid. Leave blank any you do not know yet.', `${P.map((p) => { const j = E.jamaat(S, td(), p); return `<button class="set ${p === 'fajr' ? 'first' : ''}" style="padding:8px 2px" data-a="jamaat" data-p="${p}"><span class="k">${E.NAMES[p]}<br><span class="sm mute num" style="font-weight:500">from ${ck(E.day(S, td())[p])}</span></span><span class="val num" style="font-size:${j ? 24 : 15}px">${j ? ck(j) : 'Set'}</span></button>`; }).join('')}<button class="btn p" style="margin-top:12px" data-a="ob3">Next</button>`);
@@ -254,7 +274,7 @@
       const ds = jDate(o), d = E.day(S, ds), at = E.ruleTime(S, ds, o.p, jRule(o)), m = E.minOf(at, tz()), end = E.endOf(S, ds, o.p), bad = at < d[o.p] || at >= end;
       const g = S.ginti.show && S.ginti.ps.includes(o.p) && S.ginti.on && S.ginti.anchor === 'jamaat';
       const sc = [['always', 'From today on'], ['today', 'Today only'], ['date', 'One date']]; if (o.p === 'zuhar') sc.push(['jumuah', 'Jumu\'ah']);
-      return head((o.scope === 'jumuah' ? 'Jumu\'ah' : E.NAMES[o.p]) + ' jamaat') + `<div class="jt">${scene(o.p)}<div class="htime num">${E.clockMin(m)}<small>${E.ampm(m)}</small></div><div class="q">${[-5, -1, 1, 5].map((x) => `<button data-a="jadd" data-d="${x}" aria-label="${Math.abs(x)} minutes ${x < 0 ? 'earlier' : 'later'}">${x > 0 ? '+' : '−'}${Math.abs(x)}</button>`).join('')}</div><p class="num">${E.NAMES[o.p]} runs from ${ck(d[o.p])} to ${ck(end)}</p></div>
+      return head((o.scope === 'jumuah' ? 'Jumu\'ah' : E.NAMES[o.p]) + ' jamaat') + `<div class="jt">${landscape(o.p)}<div class="htime num">${E.clockMin(m)}<small>${E.ampm(m)}</small></div><div class="q">${[-5, -1, 1, 5].map((x) => `<button data-a="jadd" data-d="${x}" aria-label="${Math.abs(x)} minutes ${x < 0 ? 'earlier' : 'later'}">${x > 0 ? '+' : '−'}${Math.abs(x)}</button>`).join('')}</div><p class="num">${E.NAMES[o.p]} runs from ${ck(d[o.p])} to ${ck(end)}</p></div>
       ${bad ? '<div class="warn">This is outside the time of this prayer. Please check it.</div>' : ''}
       <div class="fld"><div class="lb">How the time is set</div>${sseg('kind', [['fixed', 'Fixed time'], ['offset', o.p === 'maghrib' ? 'After sunset' : 'After the start']])}</div>
       ${o.kind === 'fixed' ? `<div class="fld"><label for="jt">Type the time</label><input id="jt" type="time" data-f="time" value="${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}"></div>` : `<div class="fld"><div class="lb">Minutes after, updates every day</div>${stepper('n', 'Minutes')}</div>`}
@@ -304,7 +324,7 @@
   };
   SH.tah = (o) => {
     const T = S.tahajjud, t = nextTah(), v = (k, l) => `<div class="seg2">${l.map(([x, n]) => `<button aria-pressed="${T[k] === x}" data-a="tv" data-k="${k}" data-x="${x}">${n}</button>`).join('')}</div>`, d = E.day(S, E.dateOf(t, tz())), bad = T.on && d && t >= d.fajr && t < d.isha;
-    return head('Tahajjud alarm') + `<div class="jt">${scene('ishaa')}<div class="htime num">${ck(t)}<small>${E.ampm(E.minOf(t, tz()))}</small></div><p class="num">${T.on ? 'In ' + left(t - now()) : 'The alarm is off'}</p></div>${bad ? '<div class="warn">This time is not between Isha and Fajr. Please check it.</div>' : ''}
+    return head('Tahajjud alarm') + `<div class="jt">${landscape('ishaa')}<div class="htime num">${ck(t)}<small>${E.ampm(E.minOf(t, tz()))}</small></div><p class="num">${T.on ? 'In ' + left(t - now()) : 'The alarm is off'}</p></div>${bad ? '<div class="warn">This time is not between Isha and Fajr. Please check it.</div>' : ''}
       <div class="card"><div class="set first"><span class="k">Wake me every night</span><button class="sw" role="switch" aria-checked="${T.on}" aria-label="Tahajjud alarm" data-a="tahon"><i></i></button></div>
       <div class="set col"><span class="k">When</span>${v('kind', [['fajr', 'Before Fajr'], ['third', 'Last third'], ['fixed', 'Fixed time']])}
       ${T.kind === 'fajr' ? `<div class="step"><button data-a="tst" data-d="-5" aria-label="Less">−</button><input class="num" readonly type="text" value="${T.n} minutes" aria-label="Minutes before"><button data-a="tst" data-d="5" aria-label="More">+</button></div>` : T.kind === 'fixed' ? `<input type="time" data-t="min" aria-label="Time" value="${String(Math.floor(T.min / 60)).padStart(2, '0')}:${String(T.min % 60).padStart(2, '0')}">` : ''}</div>
